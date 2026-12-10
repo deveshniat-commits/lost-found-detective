@@ -698,7 +698,14 @@ export async function comparePairWithGemini(params: {
       throw new Error('Gemini returned empty match reasoning.');
     }
 
-    return validateMatchReasoning(JSON.parse(rawText));
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(rawText);
+    } catch {
+      throw new Error('Gemini match comparison returned invalid JSON.');
+    }
+
+    return validateMatchReasoning(parsed);
   } finally {
     clearTimeout(timer);
   }

@@ -57,7 +57,9 @@ vi.mock('../lib/supabase', () => ({
 }));
 
 import { AppRoutes } from '../App';
+import { ErrorBoundary } from '../components/ui/ErrorBoundary';
 import { AuthProvider } from '../context/AuthContext';
+import { validateLiveReportValues } from '../utils/reportValidation';
 
 vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
 
@@ -262,5 +264,60 @@ describe('Lost & Found Detective — Phase 1-3 Routing & Smoke Regression', () =
     expect(screen.getByText(/^PUB-L-/)).toBeInTheDocument();
 
     fetchSpy.mockRestore();
+  });
+
+  it('validates coordinates, future dates, and edit-mode photo rules in validateLiveReportValues', () => {
+    const errors = validateLiveReportValues(
+      {
+        itemName: 'Wallet',
+        category: 'Wallets & IDs',
+        description: 'Brown leather bifold wallet left at counter',
+        brand: '',
+        colour: 'Brown',
+        traitsOrCharacteristics: 'Silver zipper pull',
+        locationLabel: 'Central Station',
+        latitude: 95,
+        longitude: -122.4,
+        locationConfirmed: true,
+        eventDate: '2099-01-01',
+        approximateTime: '10:00',
+        notesOrObservations: '',
+        mainFile: null,
+        additionalFiles: [],
+      },
+      { reportType: 'found', isEditMode: true }
+    );
+
+    expect(errors.mainPhoto).toBeUndefined();
+    expect(errors.location).toMatch(/Latitude must be between -90 and 90/i);
+    expect(errors.eventDate).toMatch(/cannot be in the future/i);
+  });
+
+  it('catches render errors inside ErrorBoundary and recovers when Try Again is clicked', async () => {
+    const user = userEvent.setup();
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let shouldThrow = true;
+
+    function FlakyChild() {
+      if (shouldThrow) {
+        throw new Error('Simulated lazy chunk failure');
+      }
+      return <div>Recovered Workspace</div>;
+    }
+
+    render(
+      <ErrorBoundary>
+        <FlakyChild />
+      </ErrorBoundary>
+    );
+
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(screen.getByText(/Simulated lazy chunk failure/i)).toBeInTheDocument();
+
+    shouldThrow = false;
+    await user.click(screen.getByRole('button', { name: /Try Again/i }));
+    expect(screen.getByText('Recovered Workspace')).toBeInTheDocument();
+
+    consoleErrorSpy.mockRestore();
   });
 });

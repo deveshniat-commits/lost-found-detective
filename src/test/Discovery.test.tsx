@@ -104,6 +104,10 @@ vi.mock('../lib/supabase', () => ({
 
 import { AppRoutes } from '../App';
 import { AuthProvider } from '../context/AuthContext';
+import {
+  getPublicGuestReports,
+  savePublicGuestReport,
+} from '../services/publicGuestReportService';
 
 vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
 
@@ -351,5 +355,35 @@ describe('Phase 4 — Live Browse, Search, Map, Pagination & Sightings', () => {
       screen.queryByText('AirPods Pro (2nd Gen) in White Case')
     ).not.toBeInTheDocument();
     expect(screen.getByText('Brown Leather Bifold Wallet')).toBeInTheDocument();
+  });
+
+  it('persists public guest reports in localStorage with rounded coordinates and tolerates corrupted storage', () => {
+    window.localStorage.clear();
+    const created = savePublicGuestReport({
+      report_type: 'found',
+      item_name: '  Silver Fountain Pen  ',
+      category: 'Other',
+      description: '  Found near lecture hall desk  ',
+      brand: ' Parker ',
+      colour: ' Silver ',
+      location_summary: ' Lecture Hall A ',
+      approx_latitude: 37.7749123,
+      approx_longitude: -122.4194876,
+      event_date: '2026-12-10',
+      approximate_time: '11:30',
+    });
+
+    expect(created.case_id).toMatch(/^PUB-F-\d{4}-0001$/);
+    expect(created.approx_latitude).toBe(37.775);
+    expect(created.approx_longitude).toBe(-122.419);
+    expect(created.brand).toBe('Parker');
+
+    const loaded = getPublicGuestReports();
+    expect(loaded).toHaveLength(1);
+    expect(loaded[0].item_name).toBe('Silver Fountain Pen');
+
+    window.localStorage.setItem('lfd_public_community_reports', '{corrupted-json');
+    expect(getPublicGuestReports()).toEqual([]);
+    window.localStorage.clear();
   });
 });

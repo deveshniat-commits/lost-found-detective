@@ -277,6 +277,7 @@ export async function handleAnalyzeReportRequest(params: {
     });
 
     // Automatically trigger Phase 6 agentic matching workflow on successful AI analysis
+    let matchingWarning: string | undefined;
     const matchOutcome = await runMatchingOrchestration({
       supabaseUrl,
       supabaseKey,
@@ -287,17 +288,24 @@ export async function handleAnalyzeReportRequest(params: {
       geminiApiKey,
       geminiModel,
       fetchImpl,
-    }).catch(() => ({
-      matches: [],
-      evaluatedCount: 0,
-      shortlistedCount: 0,
-    }));
+    }).catch((err) => {
+      matchingWarning =
+        err instanceof Error && err.message
+          ? `Matching orchestration deferred: ${err.message}`
+          : 'Matching orchestration encountered a transient error and will retry on next run.';
+      return {
+        matches: [],
+        evaluatedCount: 0,
+        shortlistedCount: 0,
+      };
+    });
 
     return jsonResponse(
       {
         analysis: saved,
         deduplicated: false,
         matches_found: matchOutcome.matches.length,
+        ...(matchingWarning ? { matching_warning: matchingWarning } : {}),
       },
       200
     );

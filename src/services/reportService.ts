@@ -160,31 +160,98 @@ async function uploadReportPhotoSet(params: {
   }
   uploadedPaths.push(mainRes.path);
 
-  const additionalPaths: string[] = [];
-  for (let i = 0; i < params.additionalFiles.length; i++) {
-    const file = params.additionalFiles[i];
-    const indexOffset = i + 1;
-    const res = await uploadReportImage({
-      userId: params.userId,
-      reportType: params.reportType,
-      file,
-      onProgress: (p) =>
-        params.onProgress?.(
-          Math.round(((indexOffset * 100 + p) / (totalCount * 100)) * 100),
-          `Uploading photo (${indexOffset + 1}/${totalCount})...`
-        ),
-    });
-
-    if (res.error || !res.path) {
-      // Clean up already uploaded images so storage doesn't leak orphans on failure
-      await deleteReportImages(uploadedPaths);
-      return { error: res.error || 'Failed to upload additional photograph.' };
-    }
-    uploadedPaths.push(res.path);
-    additionalPaths.push(res.path);
+  const additionalFiles = params.additionalFiles;
+  if (additionalFiles.length === 0) {
+    return { mainPath: mainRes.path, additionalPaths: [] };
   }
 
-  return { mainPath: mainRes.path, additionalPaths };
+  let completedAdditional = 0;
+  const additionalResults = await Promise.all(
+    additionalFiles.map((file) =>
+      uploadReportImage({
+        userId: params.userId,
+        reportType: params.reportType,
+        file,
+        onProgress: (p) => {
+          const overall =
+            ((1 + completedAdditional + p / 100) / totalCount) * 100;
+          params.onProgress?.(
+            Math.min(99, Math.round(overall)),
+            `Uploading additional photos (${additionalFiles.length})...`
+          );
+        },
+      }).then((res) => {
+        if (!res.error && res.path) {
+          completedAdditional += 1;
+        }
+        return res;
+      })
+    )
+  );
+
+  const succeededAdditional = additionalResults
+    .map((r) => r.path)
+    .filter((p): p is string => Boolean(p));
+  const firstFailure = additionalResults.find((r) => r.error || !r.path);
+
+  if (firstFailure) {
+    // Clean up already uploaded images so storage doesn't leak orphans on failure
+    await deleteReportImages([...uploadedPaths, ...succeededAdditional]);
+    return { error: firstFailure.error || 'Failed to upload additional photograph.' };
+  }
+
+  return { mainPath: mainRes.path, additionalPaths: succeededAdditional };
+}
+
+function buildReportDbPayload(
+  type: ReportType,
+  fields: {
+    item_name: string;
+    category: ItemCategory;
+    description: string;
+    main_image_path: string;
+    additional_image_paths: string[];
+    brand?: string | null;
+    colour: string;
+    traits_or_characteristics: string;
+    location_label: string;
+    latitude: number;
+    longitude: number;
+    event_date: string;
+    approximate_time: string;
+    notes_or_observations?: string | null;
+  }
+): Record<string, unknown> {
+  const common = {
+    item_name: fields.item_name.trim(),
+    category: fields.category,
+    description: fields.description.trim(),
+    main_image_path: fields.main_image_path,
+    additional_image_paths: fields.additional_image_paths,
+    brand: fields.brand?.trim() || null,
+    colour: fields.colour.trim(),
+    latitude: fields.latitude,
+    longitude: fields.longitude,
+    approximate_time: fields.approximate_time.trim(),
+  };
+
+  if (type === 'lost') {
+    return {
+      ...common,
+      distinguishing_features: fields.traits_or_characteristics.trim(),
+      last_seen_location: fields.location_label.trim(),
+      date_lost: fields.event_date,
+      additional_notes: fields.notes_or_observations?.trim() || null,
+    };
+  }
+
+  return {
+    ...common,
+    visible_characteristics: fields.traits_or_characteristics.trim(),
+    found_location: fields.location_label.trim(),
+    date_found: fields.event_date,
+    additional_observations: fields.notes_or_observations?.trim() || null,
+  };
 }
 
 export async function createLostReport(
@@ -231,22 +298,24 @@ export async function createLostReport(
   // Never send user_id, case_id, or status from frontend; DB triggers enforce them safely.
   const { data, error } = await supabase
     .from('lost_reports')
-    .insert({
-      item_name: input.item_name.trim(),
-      category: input.category,
-      description: input.description.trim(),
-      main_image_path: uploadResult.mainPath,
-      additional_image_paths: uploadResult.additionalPaths,
-      brand: input.brand?.trim() || null,
-      colour: input.colour.trim(),
-      distinguishing_features: input.distinguishing_features.trim(),
-      last_seen_location: input.last_seen_location.trim(),
-      latitude: input.latitude,
-      longitude: input.longitude,
-      date_lost: input.date_lost,
-      approximate_time: input.approximate_time.trim(),
-      additional_notes: input.additional_notes?.trim() || null,
-    })
+    .insert(
+      buildReportDbPayload('lost', {
+        item_name: input.item_name,
+        category: input.category,
+        description: input.description,
+        main_image_path: uploadResult.mainPath,
+        additional_image_paths: uploadResult.additionalPaths,
+        brand: input.brand,
+        colour: input.colour,
+        traits_or_characteristics: input.distinguishing_features,
+        location_label: input.last_seen_location,
+        latitude: input.latitude,
+        longitude: input.longitude,
+        event_date: input.date_lost,
+        approximate_time: input.approximate_time,
+        notes_or_observations: input.additional_notes,
+      })
+    )
     .select('*')
     .single();
 
@@ -322,22 +391,24 @@ export async function createFoundReport(
 
   const { data, error } = await supabase
     .from('found_reports')
-    .insert({
-      item_name: input.item_name.trim(),
-      category: input.category,
-      description: input.description.trim(),
-      main_image_path: uploadResult.mainPath,
-      additional_image_paths: uploadResult.additionalPaths,
-      brand: input.brand?.trim() || null,
-      colour: input.colour.trim(),
-      visible_characteristics: input.visible_characteristics.trim(),
-      found_location: input.found_location.trim(),
-      latitude: input.latitude,
-      longitude: input.longitude,
-      date_found: input.date_found,
-      approximate_time: input.approximate_time.trim(),
-      additional_observations: input.additional_observations?.trim() || null,
-    })
+    .insert(
+      buildReportDbPayload('found', {
+        item_name: input.item_name,
+        category: input.category,
+        description: input.description,
+        main_image_path: uploadResult.mainPath,
+        additional_image_paths: uploadResult.additionalPaths,
+        brand: input.brand,
+        colour: input.colour,
+        traits_or_characteristics: input.visible_characteristics,
+        location_label: input.found_location,
+        latitude: input.latitude,
+        longitude: input.longitude,
+        event_date: input.date_found,
+        approximate_time: input.approximate_time,
+        notes_or_observations: input.additional_observations,
+      })
+    )
     .select('*')
     .single();
 
@@ -509,20 +580,33 @@ export async function updateOwnReport(
     }
   }
 
-  const uploadedAdditional: string[] = [];
-  for (const file of input.new_additional_image_files || []) {
-    const res = await uploadReportImage({
-      userId,
-      reportType: type,
-      file,
-      onProgress: (p) => onProgress?.(50 + Math.round(p * 0.4), 'Uploading additional photo...'),
-    });
-    if (res.error || !res.path) {
-      await deleteReportImages(newlyUploaded);
-      return { data: null, error: res.error || 'Additional photo upload failed.' };
+  const newAdditionalFiles = input.new_additional_image_files || [];
+  let uploadedAdditional: string[] = [];
+  if (newAdditionalFiles.length > 0) {
+    const results = await Promise.all(
+      newAdditionalFiles.map((file) =>
+        uploadReportImage({
+          userId,
+          reportType: type,
+          file,
+          onProgress: (p) =>
+            onProgress?.(
+              50 + Math.round(p * 0.4),
+              `Uploading additional photos (${newAdditionalFiles.length})...`
+            ),
+        })
+      )
+    );
+    const succeeded = results
+      .map((r) => r.path)
+      .filter((p): p is string => Boolean(p));
+    const failure = results.find((r) => r.error || !r.path);
+    if (failure) {
+      await deleteReportImages([...newlyUploaded, ...succeeded]);
+      return { data: null, error: failure.error || 'Additional photo upload failed.' };
     }
-    newlyUploaded.push(res.path);
-    uploadedAdditional.push(res.path);
+    newlyUploaded.push(...succeeded);
+    uploadedAdditional = succeeded;
   }
 
   const nextAdditionalPaths = [...keptAdditional, ...uploadedAdditional];
@@ -530,40 +614,22 @@ export async function updateOwnReport(
   onProgress?.(95, 'Saving report updates...');
 
   const table = type === 'lost' ? 'lost_reports' : 'found_reports';
-  const payload =
-    type === 'lost'
-      ? {
-          item_name: input.item_name.trim(),
-          category: input.category,
-          description: input.description.trim(),
-          main_image_path: nextMainPath,
-          additional_image_paths: nextAdditionalPaths,
-          brand: input.brand?.trim() || null,
-          colour: input.colour.trim(),
-          distinguishing_features: input.traits_or_characteristics.trim(),
-          last_seen_location: input.location_label.trim(),
-          latitude: input.latitude,
-          longitude: input.longitude,
-          date_lost: input.event_date,
-          approximate_time: input.approximate_time.trim(),
-          additional_notes: input.notes_or_observations?.trim() || null,
-        }
-      : {
-          item_name: input.item_name.trim(),
-          category: input.category,
-          description: input.description.trim(),
-          main_image_path: nextMainPath,
-          additional_image_paths: nextAdditionalPaths,
-          brand: input.brand?.trim() || null,
-          colour: input.colour.trim(),
-          visible_characteristics: input.traits_or_characteristics.trim(),
-          found_location: input.location_label.trim(),
-          latitude: input.latitude,
-          longitude: input.longitude,
-          date_found: input.event_date,
-          approximate_time: input.approximate_time.trim(),
-          additional_observations: input.notes_or_observations?.trim() || null,
-        };
+  const payload = buildReportDbPayload(type, {
+    item_name: input.item_name,
+    category: input.category,
+    description: input.description,
+    main_image_path: nextMainPath,
+    additional_image_paths: nextAdditionalPaths,
+    brand: input.brand,
+    colour: input.colour,
+    traits_or_characteristics: input.traits_or_characteristics,
+    location_label: input.location_label,
+    latitude: input.latitude,
+    longitude: input.longitude,
+    event_date: input.event_date,
+    approximate_time: input.approximate_time,
+    notes_or_observations: input.notes_or_observations,
+  });
 
   const { data, error } = await supabase
     .from(table)
@@ -579,12 +645,14 @@ export async function updateOwnReport(
   }
 
   await deleteReportImages(toDeleteAfterSave);
+  broadcastLiveReportsUpdated();
   onProgress?.(100, 'Complete');
 
   const mapped =
     type === 'lost'
       ? mapLostRow(data as Record<string, unknown>)
       : mapFoundRow(data as Record<string, unknown>);
+  broadcastLiveReportsUpdated();
   return { data: await hydrateReportImageUrls(mapped), error: null };
 }
 
@@ -618,6 +686,7 @@ export async function deleteOwnReport(
   }
 
   await deleteReportImages(pathsToDelete);
+  broadcastLiveReportsUpdated();
   return { data: true, error: null };
 }
 
@@ -674,6 +743,7 @@ export async function updateReportStatus(
     type === 'lost'
       ? mapLostRow(data as Record<string, unknown>)
       : mapFoundRow(data as Record<string, unknown>);
+  broadcastLiveReportsUpdated();
   return { data: await hydrateReportImageUrls(mapped), error: null };
 }
 

@@ -57,6 +57,7 @@ import {
   resetMatchRateLimiterForTests,
 } from '../../functions/api/match-report';
 import {
+  comparePairWithGemini,
   computeWeightedMatchScore,
   type MatchCandidateRecord,
 } from '../../shared/matchingEngine';
@@ -430,5 +431,32 @@ describe('Phase 6 — Agentic AI Matching Workflow & Weighted Scoring', () => {
     expect(
       await screen.findByText(/Ownership remains unverified/i)
     ).toBeInTheDocument();
+  });
+
+  it('rejects malformed JSON from Gemini match comparison explicitly instead of crashing on uncaught SyntaxError', async () => {
+    const mockFetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: '{not-valid-json' }],
+              },
+            },
+          ],
+        }),
+        { status: 200 }
+      )
+    );
+
+    await expect(
+      comparePairWithGemini({
+        apiKey: 'test-key',
+        model: 'gemini-2.5-flash',
+        lostReport: makeRecord({ report_type: 'lost' }),
+        foundReport: makeRecord({ id: 'found-2', report_type: 'found' }),
+        fetchImpl: mockFetch as unknown as typeof fetch,
+      })
+    ).rejects.toThrow('Gemini match comparison returned invalid JSON.');
   });
 });
