@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["shared", "functions"]
+  "include": ["shared", "functions", "workers"]
 }
