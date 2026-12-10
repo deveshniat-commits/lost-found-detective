@@ -330,4 +330,26 @@ describe('Phase 4 — Live Browse, Search, Map, Pagination & Sightings', () => {
       await screen.findByRole('heading', { name: /Welcome Back/i })
     ).toBeInTheDocument();
   });
+
+  it('displays clearly labelled Sample Showcase cards on /browse when live database has 0 reports and filters them interactively', async () => {
+    const user = userEvent.setup();
+    mockRpc.mockResolvedValue({ data: [], error: null });
+
+    renderAt('/browse');
+
+    expect(
+      await screen.findByText(/showing Sample Showcase Listings/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('AirPods Pro (2nd Gen) in White Case')
+    ).toBeInTheDocument();
+    expect(screen.getByText('Brown Leather Bifold Wallet')).toBeInTheDocument();
+
+    // Filtering sample showcase interactively by category
+    await user.selectOptions(screen.getByLabelText(/^Category$/i), 'Wallets & IDs');
+    expect(
+      screen.queryByText('AirPods Pro (2nd Gen) in White Case')
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('Brown Leather Bifold Wallet')).toBeInTheDocument();
+  });
 });

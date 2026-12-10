@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { ITEM_CATEGORIES } from '../../data/mockData';
+import { INITIAL_SAMPLE_REPORTS, ITEM_CATEGORIES } from '../../data/mockData';
 import {
   getSavedReportKeys,
   searchPublicReports,
@@ -186,6 +186,46 @@ export function DiscoveryCatalog({
       savedKeys.has(`${item.report_type}:${item.id}`)
     );
   }, [items, savedOnly, savedKeys]);
+
+  const filteredSampleItems = useMemo(() => {
+    if (displayedItems.length > 0 || savedOnly) return [];
+    const q = debouncedSearch.trim().toLowerCase();
+    const loc = debouncedLocation.trim().toLowerCase();
+
+    const filtered = INITIAL_SAMPLE_REPORTS.filter((sample) => {
+      if (reportType !== 'all' && sample.type !== reportType) return false;
+      if (category !== 'all' && sample.category !== category) return false;
+      if (
+        q &&
+        !sample.itemName.toLowerCase().includes(q) &&
+        !sample.description.toLowerCase().includes(q) &&
+        !sample.category.toLowerCase().includes(q) &&
+        !sample.id.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      if (loc && !sample.location.toLowerCase().includes(loc)) return false;
+      if (dateFrom && sample.date < dateFrom) return false;
+      if (dateTo && sample.date > dateTo) return false;
+      return true;
+    });
+
+    return [...filtered].sort((a, b) =>
+      sort === 'oldest'
+        ? a.date.localeCompare(b.date)
+        : b.date.localeCompare(a.date)
+    );
+  }, [
+    displayedItems.length,
+    savedOnly,
+    reportType,
+    category,
+    debouncedSearch,
+    debouncedLocation,
+    dateFrom,
+    dateTo,
+    sort,
+  ]);
 
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
@@ -739,23 +779,125 @@ export function DiscoveryCatalog({
           }}
         />
       ) : displayedItems.length === 0 ? (
-        <Card className="py-14 text-center">
-          <p className="text-base font-semibold text-slate-900">
-            No matching public reports found
-          </p>
-          <p className="mt-1 text-sm text-slate-600">
-            {hasActiveFilters
-              ? 'Try clearing or broadening your search, date range, or distance filters.'
-              : 'Live lost and found reports will appear here as soon as community members submit them.'}
-          </p>
-          {hasActiveFilters && (
-            <div className="mt-4">
-              <Button variant="outline" onClick={handleClearFilters}>
-                Clear All Filters
-              </Button>
+        <div className="space-y-5">
+          <Card className="border-blue-200 bg-blue-50/60 p-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-sm font-semibold text-[#0B1437]">
+                  {hasActiveFilters
+                    ? 'No matching public reports found — showing filtered Sample Showcase data'
+                    : 'No matching public reports found — showing Sample Showcase Listings'}
+                </p>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  {hasActiveFilters
+                    ? 'No live Supabase submissions matched those filters yet. Explore matching sample cards below or clear filters.'
+                    : 'Live community submissions will appear here once posted. Explore clearly labelled sample listings below.'}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {hasActiveFilters && (
+                  <Button variant="outline" size="sm" onClick={handleClearFilters}>
+                    Clear All Filters
+                  </Button>
+                )}
+                <Link
+                  to="/dashboard/report-lost"
+                  className={buttonClassNames({ variant: 'primary', size: 'sm' })}
+                >
+                  Report Lost Item
+                </Link>
+                <Link
+                  to="/dashboard/report-found"
+                  className={buttonClassNames({ variant: 'violet', size: 'sm' })}
+                >
+                  Report Found Item
+                </Link>
+              </div>
+            </div>
+          </Card>
+
+          {filteredSampleItems.length === 0 ? (
+            <Card className="py-12 text-center">
+              <p className="text-base font-semibold text-slate-900">
+                No matching public reports or sample items found
+              </p>
+              <p className="mt-1 text-sm text-slate-600">
+                Try clearing or broadening your search, category, or date range filters.
+              </p>
+              {hasActiveFilters && (
+                <div className="mt-4">
+                  <Button variant="outline" onClick={handleClearFilters}>
+                    Clear All Filters
+                  </Button>
+                </div>
+              )}
+            </Card>
+          ) : (
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {filteredSampleItems.map((sample) => (
+                <Card
+                  key={sample.id}
+                  hoverable
+                  padding="none"
+                  className="flex h-full flex-col overflow-hidden"
+                >
+                  <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
+                    <img
+                      src={sample.imageUrl}
+                      alt={sample.imageAlt}
+                      className="h-full w-full object-cover"
+                    />
+                    <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
+                      <Badge
+                        variant={sample.type === 'lost' ? 'rose' : 'emerald'}
+                        dot
+                      >
+                        {sample.type === 'lost' ? 'Lost Item' : 'Found Item'}
+                      </Badge>
+                      <Badge variant="neutral">Sample</Badge>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-1 flex-col p-5">
+                    <div className="mb-2 flex items-center justify-between gap-2 text-xs text-slate-600">
+                      <span className="inline-flex items-center gap-1.5 font-medium">
+                        <Tag className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                        <span>{sample.category}</span>
+                      </span>
+                      <span className="font-mono text-[11px] text-slate-500">
+                        {sample.id}
+                      </span>
+                    </div>
+
+                    <h2 className="line-clamp-1 text-base font-bold text-[#0B1437]">
+                      {sample.itemName}
+                    </h2>
+                    <p className="mt-1.5 line-clamp-2 flex-1 text-xs leading-relaxed text-slate-600">
+                      {sample.description}
+                    </p>
+
+                    <div className="mt-4 space-y-1.5 border-t border-slate-100 pt-3 text-xs text-slate-600">
+                      <p className="flex items-center gap-1.5">
+                        <MapPin className="h-3.5 w-3.5 shrink-0 text-blue-600" aria-hidden="true" />
+                        <span className="truncate">{sample.location}</span>
+                      </p>
+                      <div className="flex items-center justify-between">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Calendar className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+                          {formatDisplayDate(sample.date)}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-slate-500">
+                          <Clock className="h-3 w-3" aria-hidden="true" />
+                          {sample.approximateTime}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </Card>
+              ))}
             </div>
           )}
-        </Card>
+        </div>
       ) : viewMode === 'grid' ? (
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {displayedItems.map((item) => {
