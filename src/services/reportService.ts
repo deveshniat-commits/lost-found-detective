@@ -13,6 +13,7 @@ import type {
   UpdateReportInput,
 } from '../types';
 import { triggerReportAIAnalysis } from './aiAnalysisService';
+import { broadcastLiveReportsUpdated } from './publicGuestReportService';
 import {
   deleteReportImages,
   getSignedReportImageUrls,
@@ -268,6 +269,7 @@ export async function createLostReport(
     reportId: hydrated.id,
   });
 
+  broadcastLiveReportsUpdated();
   onProgress?.(100, 'Complete');
   return {
     data: hydrated,
@@ -358,6 +360,7 @@ export async function createFoundReport(
     reportId: hydrated.id,
   });
 
+  broadcastLiveReportsUpdated();
   onProgress?.(100, 'Complete');
   return {
     data: hydrated,

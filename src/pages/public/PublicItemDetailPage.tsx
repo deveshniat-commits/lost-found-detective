@@ -7,10 +7,12 @@ import {
   Clock,
   ExternalLink,
   Eye,
+  Languages,
   Loader2,
   MapPin,
   Navigation,
   Palette,
+  Search,
   Send,
   ShieldCheck,
   Tag,
@@ -42,6 +44,8 @@ import {
   buildGoogleCalendarReminderUrl,
   buildGoogleMapsAreaUrl,
   buildGoogleMapsDirectionsUrl,
+  buildGoogleTranslateUrl,
+  buildGoogleWebSearchUrl,
 } from '../../utils/googleLinks';
 
 const STATUS_BADGE_MAP: Record<LiveReportStatus, BadgeVariant> = {
@@ -408,6 +412,28 @@ export function PublicItemDetailPage() {
             >
               <Calendar className="h-3.5 w-3.5 text-violet-600" />
               Add Follow-Up to Google Calendar
+            </a>
+            <a
+              href={buildGoogleTranslateUrl(
+                `${detail.item_name}. ${detail.description}`
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonClassNames({ variant: 'outline', size: 'sm' })}
+            >
+              <Languages className="h-3.5 w-3.5 text-blue-600" />
+              Google Translate
+            </a>
+            <a
+              href={buildGoogleWebSearchUrl(
+                `${detail.brand ? `${detail.brand} ` : ''}${detail.item_name}`
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonClassNames({ variant: 'outline', size: 'sm' })}
+            >
+              <Search className="h-3.5 w-3.5 text-slate-600" />
+              Search Item on Google
             </a>
           </div>
 

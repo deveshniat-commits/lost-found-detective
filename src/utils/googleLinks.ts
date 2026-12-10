@@ -35,3 +35,13 @@ export function buildGoogleCalendarReminderUrl(params: {
 
   return `https://calendar.google.com/calendar/render?${search.toString()}`;
 }
+
+export function buildGoogleTranslateUrl(text: string, targetLang = 'es'): string {
+  return `https://translate.google.com/?sl=auto&tl=${encodeURIComponent(
+    targetLang
+  )}&text=${encodeURIComponent(text.slice(0, 600))}&op=translate`;
+}
+
+export function buildGoogleWebSearchUrl(query: string): string {
+  return `https://www.google.com/search?q=${encodeURIComponent(query.trim())}`;
+}

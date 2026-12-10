@@ -2,20 +2,25 @@ import { useState } from 'react';
 import { LogOut, Menu, X } from 'lucide-react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useTranslation } from '../../context/LanguageContext';
 import { cn } from '../../utils/cn';
 import { Badge } from '../ui/Badge';
 import { Button, buttonClassNames } from '../ui/Button';
 import { Logo } from '../ui/Logo';
+import { GoogleTranslateControl } from './GoogleTranslateControl';
 
 const PUBLIC_NAV_LINKS = [
   { to: '/', label: 'Home' },
-  { to: '/how-it-works', label: 'How It Works' },
   { to: '/browse', label: 'Browse Items' },
-  { to: '/contact', label: 'Contact' },
+  { to: '/ai-detective', label: 'AI Detective' },
+  { to: '/report-lost', label: 'Report Lost' },
+  { to: '/report-found', label: 'Report Found' },
+  { to: '/how-it-works', label: 'How It Works' },
 ];
 
 export function PublicLayout() {
   const { isAuthenticated, profile, user, signOut } = useAuth();
+  const { t } = useTranslation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const navigate = useNavigate();
 
@@ -62,13 +67,14 @@ export function PublicLayout() {
                     )
                   }
                 >
-                  {link.label}
+                  {t(link.label)}
                 </NavLink>
               ))}
             </nav>
           </div>
 
           <div className="hidden items-center gap-2.5 md:flex">
+            <GoogleTranslateControl compact />
             {isAuthenticated ? (
               <>
                 <Badge variant="blue">{displayName}</Badge>
@@ -141,10 +147,13 @@ export function PublicLayout() {
                     )
                   }
                 >
-                  {link.label}
+                  {t(link.label)}
                 </NavLink>
               ))}
             </nav>
+            <div className="mt-3 border-t border-slate-100 pt-3">
+              <GoogleTranslateControl />
+            </div>
             <div className="mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-4">
               {isAuthenticated ? (
                 <>
@@ -251,7 +260,7 @@ export function PublicLayout() {
                 </li>
                 <li>
                   <Link
-                    to="/dashboard/report-lost"
+                    to="/report-lost"
                     className="hover:text-white transition-colors"
                   >
                     Report Lost Item
@@ -259,7 +268,7 @@ export function PublicLayout() {
                 </li>
                 <li>
                   <Link
-                    to="/dashboard/report-found"
+                    to="/report-found"
                     className="hover:text-white transition-colors"
                   >
                     Report Found Item

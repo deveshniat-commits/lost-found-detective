@@ -1,5 +1,24 @@
+import {
+  CANONICAL_ITEM_CATEGORIES,
+  type CanonicalItemCategory,
+} from '../../shared/categories';
 import { DEFAULT_GEMINI_MODEL } from '../../shared/geminiAnalyzer';
 import type { PagesFunctionEnv } from './analyze-report';
+
+export const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
+export const MAX_IMAGE_BASE64_CHARS = 8_500_000; // ~6.2 MB raw binary
+export const MAX_IMAGE_REQUEST_BYTES = 9_000_000;
+
+export function normalizeCanonicalCategory(raw: unknown): CanonicalItemCategory {
+  const value = String(raw || '').trim();
+  return CANONICAL_ITEM_CATEGORIES.includes(value as CanonicalItemCategory)
+    ? (value as CanonicalItemCategory)
+    : 'Other';
+}
 
 export const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -68,6 +87,14 @@ export interface VerifiedReportRequestContext {
 }
 
 export const MAX_STANDARD_JSON_BYTES = 16_384;
+
+export function getClientRateKey(request: Request): string {
+  return (
+    request.headers.get('CF-Connecting-IP') ||
+    request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
+    'public-visitor'
+  );
+}
 
 export async function readBoundedJsonBody<T = Record<string, unknown>>(
   request: Request,
@@ -183,11 +210,17 @@ export function parseGeminiJsonPayload(text: string): unknown {
   return JSON.parse(fenced ? fenced[1].trim() : trimmed);
 }
 
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export async function callGeminiJsonGenerateContent(params: {
   apiKey: string;
   model: string;
   parts: Array<Record<string, unknown>>;
   timeoutMs?: number;
+  maxRetries?: number;
+  retryDelayMs?: number;
   fetchImpl?: typeof fetch;
   label: string;
 }): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; response: Response }> {
@@ -196,76 +229,111 @@ export async function callGeminiJsonGenerateContent(params: {
     model,
     parts,
     timeoutMs = 15_000,
+    maxRetries = 2,
+    retryDelayMs = 450,
     fetchImpl = fetch,
     label,
   } = params;
 
   const cleanModel = (model || DEFAULT_GEMINI_MODEL).replace(/^models\//, '');
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    cleanModel
-  )}:generateContent`;
+  const modelCandidates = [
+    cleanModel,
+    cleanModel,
+    cleanModel === 'gemini-2.5-flash' ? 'gemini-flash-latest' : 'gemini-2.5-flash',
+  ];
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  const payloadBody = JSON.stringify({
+    contents: [{ role: 'user', parts }],
+    generationConfig: {
+      temperature: 0.1,
+      responseMimeType: 'application/json',
+    },
+  });
 
-  try {
-    const res = await fetchImpl(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey,
-      },
-      signal: controller.signal,
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts }],
-        generationConfig: {
-          temperature: 0.1,
-          responseMimeType: 'application/json',
+  let lastStatus = 502;
+  let lastErrorMessage = `Unable to complete ${label}.`;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const attemptModel = modelCandidates[attempt] || cleanModel;
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      attemptModel
+    )}:generateContent`;
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const res = await fetchImpl(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
         },
-      }),
-    });
+        signal: controller.signal,
+        body: payloadBody,
+      });
 
-    if (!res.ok) {
-      return {
-        ok: false,
-        response: jsonResponse(
-          { error: `${label} returned ${res.status}.` },
-          res.status === 429 ? 429 : 502
-        ),
-      };
-    }
+      clearTimeout(timerOrNull(timeoutId));
 
-    const data = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    const parsed = parseGeminiJsonPayload(rawText);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return {
-        ok: false,
-        response: jsonResponse(
-          { error: `${label} returned an invalid response structure.` },
-          502
-        ),
+      if (!res.ok) {
+        const isTransient = res.status === 429 || res.status >= 500;
+        lastStatus = res.status === 429 ? 429 : res.status === 503 ? 503 : 502;
+        lastErrorMessage =
+          res.status === 503
+            ? `${label} is temporarily busy (Google Gemini 503). Please retry in a moment.`
+            : res.status === 429
+            ? `${label} rate limit reached on Google Gemini (429). Please retry shortly.`
+            : `${label} returned ${res.status}.`;
+
+        if (isTransient && attempt < maxRetries) {
+          await sleepMs(retryDelayMs * Math.pow(2, attempt));
+          continue;
+        }
+
+        return {
+          ok: false,
+          response: jsonResponse({ error: lastErrorMessage }, lastStatus),
+        };
+      }
+
+      const data = (await res.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
       };
+      const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const parsed = parseGeminiJsonPayload(rawText);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return {
+          ok: false,
+          response: jsonResponse(
+            { error: `${label} returned an invalid response structure.` },
+            502
+          ),
+        };
+      }
+      return { ok: true, data: parsed as Record<string, unknown> };
+    } catch (err) {
+      clearTimeout(timeoutId);
+      const isAbort = err instanceof Error && err.name === 'AbortError';
+      lastStatus = isAbort ? 504 : 502;
+      lastErrorMessage = isAbort
+        ? `${label} timed out.`
+        : `Unable to complete ${label}.`;
+
+      if (attempt < maxRetries) {
+        await sleepMs(retryDelayMs * Math.pow(2, attempt));
+        continue;
+      }
     }
-    return { ok: true, data: parsed as Record<string, unknown> };
-  } catch (err) {
-    return {
-      ok: false,
-      response: jsonResponse(
-        {
-          error:
-            err instanceof Error && err.name === 'AbortError'
-              ? `${label} timed out.`
-              : `Unable to complete ${label}.`,
-        },
-        502
-      ),
-    };
-  } finally {
-    clearTimeout(timeoutId);
   }
+
+  return {
+    ok: false,
+    response: jsonResponse({ error: lastErrorMessage }, lastStatus),
+  };
+}
+
+function timerOrNull(id: ReturnType<typeof setTimeout>) {
+  return id;
 }
 
 export async function authenticateReportApiRequest(params: {

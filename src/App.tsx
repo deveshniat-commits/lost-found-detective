@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, type ComponentType } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import {
   AdminRoute,
   ProtectedRoute,
@@ -8,16 +8,20 @@ import {
 import { DashboardLayout } from './components/layout/DashboardLayout';
 import { PublicLayout } from './components/layout/PublicLayout';
 import { AuthProvider } from './context/AuthContext';
+import { LanguageProvider } from './context/LanguageContext';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { LandingPage } from './pages/public/LandingPage';
 
-function lazyNamed<TModule extends Record<string, unknown>>(
-  loader: () => Promise<TModule>,
-  exportName: keyof TModule
-) {
+function lazyNamed<
+  TModule extends Record<string, unknown>,
+  TKey extends keyof TModule,
+>(loader: () => Promise<TModule>, exportName: TKey) {
+  type Comp = TModule[TKey] extends ComponentType<infer P>
+    ? ComponentType<P>
+    : ComponentType;
   return lazy(async () => {
     const mod = await loader();
-    return { default: mod[exportName] as ComponentType };
+    return { default: mod[exportName] as Comp };
   });
 }
 
@@ -63,6 +67,14 @@ const BrowseItemsPage = lazyNamed(
   () => import('./pages/public/BrowseItemsPage'),
   'BrowseItemsPage'
 );
+const AIDetectivePage = lazyNamed(
+  () => import('./pages/public/AIDetectivePage'),
+  'AIDetectivePage'
+);
+const PublicQuickReportPage = lazyNamed(
+  () => import('./pages/public/PublicQuickReportPage'),
+  'PublicQuickReportPage'
+);
 const ContactPage = lazyNamed(() => import('./pages/public/ContactPage'), 'ContactPage');
 const ForgotPasswordPage = lazyNamed(
   () => import('./pages/public/ForgotPasswordPage'),
@@ -101,14 +113,16 @@ function ScrollToTop() {
 
 export function AppRoutes() {
   return (
-    <Suspense fallback={<RouteLoadingFallback />}>
-      <ScrollToTop />
-      <Routes>
+    <LanguageProvider>
+      <Suspense fallback={<RouteLoadingFallback />}>
+        <ScrollToTop />
+        <Routes>
         {/* Public Routes */}
         <Route element={<PublicLayout />}>
           <Route path="/" element={<LandingPage />} />
           <Route path="/how-it-works" element={<HowItWorksPage />} />
           <Route path="/browse" element={<BrowseItemsPage />} />
+          <Route path="/ai-detective" element={<AIDetectivePage />} />
           <Route path="/items/:type/:id" element={<PublicItemDetailPage />} />
           <Route path="/contact" element={<ContactPage />} />
 
@@ -124,11 +138,11 @@ export function AppRoutes() {
 
           <Route
             path="/report-lost"
-            element={<Navigate to="/dashboard/report-lost" replace />}
+            element={<PublicQuickReportPage reportType="lost" />}
           />
           <Route
             path="/report-found"
-            element={<Navigate to="/dashboard/report-found" replace />}
+            element={<PublicQuickReportPage reportType="found" />}
           />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
@@ -156,7 +170,8 @@ export function AppRoutes() {
           </Route>
         </Route>
       </Routes>
-    </Suspense>
+      </Suspense>
+    </LanguageProvider>
   );
 }
 

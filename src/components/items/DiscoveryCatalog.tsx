@@ -10,6 +10,8 @@ import {
   List,
   Map as MapIcon,
   MapPin,
+  Mic,
+  MicOff,
   Navigation,
   RotateCcw,
   Search,
@@ -17,15 +19,17 @@ import {
   Sparkles,
   Tag,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { INITIAL_SAMPLE_REPORTS, ITEM_CATEGORIES } from '../../data/mockData';
+import { useRealtimeReports } from '../../hooks/useRealtimeReports';
 import {
   getSavedReportKeys,
   searchPublicReports,
   toggleSavedReport,
 } from '../../services/discoveryService';
 import { parseSmartDiscoveryQuery } from '../../services/googleAiFeaturesService';
+import { getPublicGuestReports } from '../../services/publicGuestReportService';
 import type {
   DiscoverySortOption,
   ItemCategory,
@@ -40,6 +44,7 @@ import { Badge, type BadgeVariant } from '../ui/Badge';
 import { Button, buttonClassNames } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { FormField, SelectInput, TextInput } from '../ui/FormFields';
+import { SampleItemCard } from './SampleItemCard';
 
 const STATUS_BADGE_MAP: Record<LiveReportStatus, BadgeVariant> = {
   open: 'blue',
@@ -61,12 +66,25 @@ export function DiscoveryCatalog({
   subheading = 'Search live Supabase reports across categories, approximate locations, and dates.',
 }: DiscoveryCatalogProps) {
   const { isAuthenticated } = useAuth();
+  const [searchParams] = useSearchParams();
+
+  const initialTypeParam = searchParams.get('type');
+  const initialCategoryParam = searchParams.get('category');
 
   // Search & Filter states
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [reportType, setReportType] = useState<'all' | ReportType>('all');
-  const [category, setCategory] = useState<'all' | ItemCategory>('all');
+  const [reportType, setReportType] = useState<'all' | ReportType>(() =>
+    initialTypeParam === 'lost' || initialTypeParam === 'found'
+      ? initialTypeParam
+      : 'all'
+  );
+  const [category, setCategory] = useState<'all' | ItemCategory>(() =>
+    initialCategoryParam &&
+    ITEM_CATEGORIES.includes(initialCategoryParam as ItemCategory)
+      ? (initialCategoryParam as ItemCategory)
+      : 'all'
+  );
   const [locationFilter, setLocationFilter] = useState('');
   const [debouncedLocation, setDebouncedLocation] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | LiveReportStatus>('all');
@@ -104,6 +122,8 @@ export function DiscoveryCatalog({
   // Google Gemini natural-language search
   const [aiSearching, setAiSearching] = useState(false);
   const [aiSearchNote, setAiSearchNote] = useState<string | null>(null);
+  const [listeningVoice, setListeningVoice] = useState(false);
+  const [guestRevision, setGuestRevision] = useState(0);
   const [bookmarkError, setBookmarkError] = useState<string | null>(null);
 
   // Debounce search and location inputs
@@ -180,12 +200,49 @@ export function DiscoveryCatalog({
     void fetchDiscovery();
   }, [fetchDiscovery]);
 
+  const handleRealtimeChange = useCallback(() => {
+    setGuestRevision((v) => v + 1);
+    void fetchDiscovery();
+  }, [fetchDiscovery]);
+
+  const { isRealtimeLive, lastSyncedAt } = useRealtimeReports(handleRealtimeChange);
+
   const displayedItems = useMemo(() => {
-    if (!savedOnly) return items;
-    return items.filter((item) =>
+    const guestItems = getPublicGuestReports().filter((g) => {
+      if (reportType !== 'all' && g.report_type !== reportType) return false;
+      if (category !== 'all' && g.category !== category) return false;
+      const q = debouncedSearch.trim().toLowerCase();
+      if (
+        q &&
+        !g.item_name.toLowerCase().includes(q) &&
+        !g.description.toLowerCase().includes(q) &&
+        !g.case_id.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      const loc = debouncedLocation.trim().toLowerCase();
+      if (loc && !g.location_summary.toLowerCase().includes(loc)) return false;
+      if (dateFrom && g.event_date < dateFrom) return false;
+      if (dateTo && g.event_date > dateTo) return false;
+      return true;
+    });
+    const combined = [...guestItems, ...items];
+    if (!savedOnly) return combined;
+    return combined.filter((item) =>
       savedKeys.has(`${item.report_type}:${item.id}`)
     );
-  }, [items, savedOnly, savedKeys]);
+  }, [
+    items,
+    savedOnly,
+    savedKeys,
+    guestRevision,
+    reportType,
+    category,
+    debouncedSearch,
+    debouncedLocation,
+    dateFrom,
+    dateTo,
+  ]);
 
   const filteredSampleItems = useMemo(() => {
     if (displayedItems.length > 0 || savedOnly) return [];
@@ -358,6 +415,50 @@ export function DiscoveryCatalog({
     setAiSearchNote(`Google Gemini: ${f.explanation}`);
   };
 
+  const handleVoiceSearch = () => {
+    if (typeof window === 'undefined') return;
+    const SpeechRec =
+      (window as unknown as Record<string, unknown>).SpeechRecognition ||
+      (window as unknown as Record<string, unknown>).webkitSpeechRecognition;
+
+    if (typeof SpeechRec !== 'function') {
+      setAiSearchNote(
+        'Voice Search uses Google/Chrome Web Speech API, which is not supported in this browser.'
+      );
+      return;
+    }
+
+    type SpeechRecognitionInstance = {
+      lang: string;
+      interimResults: boolean;
+      maxAlternatives: number;
+      onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+      onerror: (() => void) | null;
+      onend: (() => void) | null;
+      start: () => void;
+    };
+
+    const recognition = new (SpeechRec as new () => SpeechRecognitionInstance)();
+    recognition.lang = 'en-US';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    setListeningVoice(true);
+    recognition.onresult = (event) => {
+      const transcript = event.results?.[0]?.[0]?.transcript?.trim() || '';
+      if (transcript) {
+        setSearchInput(transcript);
+        setAiSearchNote(`Voice captured: "${transcript}" — click Gemini AI or wait to filter.`);
+      }
+    };
+    recognition.onerror = () => {
+      setListeningVoice(false);
+    };
+    recognition.onend = () => {
+      setListeningVoice(false);
+    };
+    recognition.start();
+  };
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
@@ -368,7 +469,14 @@ export function DiscoveryCatalog({
           </h1>
           <p className="mt-1 text-sm text-slate-600">{subheading}</p>
         </div>
-        <div className="text-sm font-medium text-slate-600">
+        <div className="flex flex-wrap items-center gap-3 text-sm font-medium text-slate-600">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
+            <span className="relative flex h-2 w-2" aria-hidden="true">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-600" />
+            </span>
+            {isRealtimeLive ? 'Realtime Connected' : `Live Sync (${lastSyncedAt})`}
+          </span>
           {loading ? (
             'Searching...'
           ) : (
@@ -482,6 +590,22 @@ export function DiscoveryCatalog({
                 className="pl-10"
               />
             </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleVoiceSearch}
+              disabled={listeningVoice}
+              aria-label={listeningVoice ? 'Listening for voice search' : 'Voice search with Web Speech'}
+              title="Voice Search (Google / Web Speech)"
+              className="shrink-0"
+            >
+              {listeningVoice ? (
+                <MicOff className="h-4 w-4 text-rose-600" aria-hidden="true" />
+              ) : (
+                <Mic className="h-4 w-4 text-blue-600" aria-hidden="true" />
+              )}
+            </Button>
             <Button
               type="button"
               variant="secondary"
@@ -835,65 +959,12 @@ export function DiscoveryCatalog({
           ) : (
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {filteredSampleItems.map((sample) => (
-                <Card
+                <SampleItemCard
                   key={sample.id}
-                  hoverable
-                  padding="none"
-                  className="flex h-full flex-col overflow-hidden"
-                >
-                  <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
-                    <img
-                      src={sample.imageUrl}
-                      alt={sample.imageAlt}
-                      className="h-full w-full object-cover"
-                    />
-                    <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
-                      <Badge
-                        variant={sample.type === 'lost' ? 'rose' : 'emerald'}
-                        dot
-                      >
-                        {sample.type === 'lost' ? 'Lost Item' : 'Found Item'}
-                      </Badge>
-                      <Badge variant="neutral">Sample</Badge>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-1 flex-col p-5">
-                    <div className="mb-2 flex items-center justify-between gap-2 text-xs text-slate-600">
-                      <span className="inline-flex items-center gap-1.5 font-medium">
-                        <Tag className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-                        <span>{sample.category}</span>
-                      </span>
-                      <span className="font-mono text-[11px] text-slate-500">
-                        {sample.id}
-                      </span>
-                    </div>
-
-                    <h2 className="line-clamp-1 text-base font-bold text-[#0B1437]">
-                      {sample.itemName}
-                    </h2>
-                    <p className="mt-1.5 line-clamp-2 flex-1 text-xs leading-relaxed text-slate-600">
-                      {sample.description}
-                    </p>
-
-                    <div className="mt-4 space-y-1.5 border-t border-slate-100 pt-3 text-xs text-slate-600">
-                      <p className="flex items-center gap-1.5">
-                        <MapPin className="h-3.5 w-3.5 shrink-0 text-blue-600" aria-hidden="true" />
-                        <span className="truncate">{sample.location}</span>
-                      </p>
-                      <div className="flex items-center justify-between">
-                        <span className="inline-flex items-center gap-1.5">
-                          <Calendar className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
-                          {formatDisplayDate(sample.date)}
-                        </span>
-                        <span className="inline-flex items-center gap-1 text-slate-500">
-                          <Clock className="h-3 w-3" aria-hidden="true" />
-                          {sample.approximateTime}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </Card>
+                  sample={sample}
+                  headingLevel="h2"
+                  showIdAndTime
+                />
               ))}
             </div>
           )}

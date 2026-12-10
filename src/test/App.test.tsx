@@ -187,4 +187,80 @@ describe('Lost & Found Detective — Phase 1-3 Routing & Smoke Regression', () =
       await screen.findByText(/No matching public reports found/i)
     ).toBeInTheDocument();
   });
+
+  it('allows unauthenticated public visitors to use /ai-detective and /report-lost without forced login', async () => {
+    const user = userEvent.setup();
+    mockGetSession.mockResolvedValue({ data: { session: null }, error: null });
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (input) => {
+        if (String(input).includes('/api/gemini-detective')) {
+          return new Response(
+            JSON.stringify({
+              identification: {
+                item_name: 'Silver Insulated Bottle',
+                category: 'Other',
+                brand: 'Hydro Flask',
+                colour: 'Silver',
+                summary: 'Reusable insulated bottle spotted near gym.',
+                key_attributes: ['matte finish'],
+                google_search_query: 'Hydro Flask silver bottle',
+              },
+              live_matches: [],
+              evaluated_live_count: 0,
+              recovery_steps: ['Check gym reception desk.'],
+              model: 'gemini-2.5-flash',
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response('{}', { status: 404 });
+      });
+
+    // 1. /ai-detective works without login
+    const { unmount } = renderAtRoute('/ai-detective');
+    expect(
+      await screen.findByRole('heading', { name: /Live Google Gemini Recovery Detective/i })
+    ).toBeInTheDocument();
+
+    const foundToggle = screen.getByRole('button', { name: /^found$/i });
+    expect(foundToggle).toHaveAttribute('aria-pressed', 'false');
+    await user.click(foundToggle);
+    expect(foundToggle).toHaveAttribute('aria-pressed', 'true');
+
+    await user.type(
+      screen.getByLabelText(/Description or Visual Clues/i),
+      'Silver insulated water bottle with mountain sticker'
+    );
+    await user.click(screen.getByRole('button', { name: /Run Real-Time Gemini Scan/i }));
+    expect(await screen.findByText('Silver Insulated Bottle')).toBeInTheDocument();
+    expect(screen.getByText(/Check gym reception desk/i)).toBeInTheDocument();
+    unmount();
+
+    // 2. /report-lost opens Express Intake without redirecting to /login
+    window.localStorage.clear();
+    renderAtRoute('/report-lost');
+    expect(
+      await screen.findByRole('heading', { name: /Report a Lost Item Instantly/i })
+    ).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/Item Name/i), 'Blue Travel umbrella');
+    await user.selectOptions(screen.getByLabelText(/Category/i), 'Other');
+    await user.type(
+      screen.getByLabelText(/Detailed Description/i),
+      'Compact navy umbrella left near station gate'
+    );
+    await user.type(screen.getByLabelText(/Last Seen Area/i), 'North Station');
+    await user.click(
+      screen.getByRole('button', { name: /Publish Lost Report & Scan Matches/i })
+    );
+
+    expect(
+      await screen.findByText(/Published Publicly \(Real-Time\)/i)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^PUB-L-/)).toBeInTheDocument();
+
+    fetchSpy.mockRestore();
+  });
 });

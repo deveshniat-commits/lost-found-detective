@@ -1,22 +1,20 @@
-import {
-  CANONICAL_ITEM_CATEGORIES,
-  type CanonicalItemCategory,
-} from '../../shared/categories';
+import { CANONICAL_ITEM_CATEGORIES } from '../../shared/categories';
 import { DEFAULT_GEMINI_MODEL } from '../../shared/geminiAnalyzer';
 import {
+  ALLOWED_IMAGE_MIME_TYPES,
   callGeminiJsonGenerateContent,
+  getClientRateKey,
   jsonResponse,
+  MAX_IMAGE_BASE64_CHARS,
+  MAX_IMAGE_REQUEST_BYTES,
+  normalizeCanonicalCategory,
   readBoundedJsonBody,
   SlidingWindowRateLimiter,
   verifySupabaseBearerUser,
 } from './_shared';
 import type { PagesFunctionEnv } from './analyze-report';
 
-const draftRateLimiter = new SlidingWindowRateLimiter(60_000, 12);
-
-const ALLOWED_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const MAX_BASE64_CHARS = 8_500_000; // ~6.2 MB raw binary
-const MAX_DRAFT_REQUEST_BYTES = 9_000_000;
+const draftRateLimiter = new SlidingWindowRateLimiter(60_000, 10);
 
 export async function handleSmartDraftRequest(params: {
   request: Request;
@@ -34,6 +32,13 @@ export async function handleSmartDraftRequest(params: {
 
   const geminiApiKey = env.GEMINI_API_KEY?.trim() || '';
   const geminiModel = env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+  if (!geminiApiKey) {
+    return jsonResponse(
+      { error: 'Google Gemini Smart Fill is not configured on the server.' },
+      503
+    );
+  }
+
   const supabaseUrl = (env.SUPABASE_URL || env.VITE_SUPABASE_URL || '').trim();
   const supabaseKey = (
     env.SUPABASE_PUBLISHABLE_KEY ||
@@ -41,24 +46,29 @@ export async function handleSmartDraftRequest(params: {
     ''
   ).trim();
 
-  if (!geminiApiKey || !supabaseUrl || !supabaseKey) {
-    return jsonResponse(
-      { error: 'Google Gemini Smart Fill is not configured on the server.' },
-      503
-    );
+  // Authenticate by user ID if signed in, or allow public visitors via IP rate limiting (zero login wall)
+  let rateKey = `ip:${getClientRateKey(request)}`;
+  const authHeader = request.headers.get('Authorization') || '';
+  if (authHeader.startsWith('Bearer ') && authHeader.slice(7).trim()) {
+    if (!supabaseUrl || !supabaseKey) {
+      return jsonResponse(
+        { error: 'Supabase verification configuration is missing.' },
+        503
+      );
+    }
+    const userAuth = await verifySupabaseBearerUser({
+      request,
+      supabaseUrl,
+      supabaseKey,
+      fetchImpl,
+    });
+    if (!userAuth.ok) {
+      return userAuth.response;
+    }
+    rateKey = `user:${userAuth.userId}`;
   }
 
-  const userAuth = await verifySupabaseBearerUser({
-    request,
-    supabaseUrl,
-    supabaseKey,
-    fetchImpl,
-  });
-  if (!userAuth.ok) {
-    return userAuth.response;
-  }
-
-  if (!draftRateLimiter.check(userAuth.userId)) {
+  if (!draftRateLimiter.check(rateKey)) {
     return jsonResponse(
       {
         error:
@@ -73,7 +83,7 @@ export async function handleSmartDraftRequest(params: {
     image_base64?: unknown;
     image_mime_type?: unknown;
     report_type?: unknown;
-  }>(request, MAX_DRAFT_REQUEST_BYTES);
+  }>(request, MAX_IMAGE_REQUEST_BYTES);
   if (!bodyResult.ok) {
     return bodyResult.response;
   }
@@ -90,8 +100,8 @@ export async function handleSmartDraftRequest(params: {
 
   if (
     !imageBase64 ||
-    imageBase64.length > MAX_BASE64_CHARS ||
-    !ALLOWED_MIMES.has(mimeType)
+    imageBase64.length > MAX_IMAGE_BASE64_CHARS ||
+    !ALLOWED_IMAGE_MIME_TYPES.has(mimeType)
   ) {
     return jsonResponse(
       { error: 'A valid JPEG, PNG, or WEBP image (under 6 MB) is required.' },
@@ -130,12 +140,7 @@ export async function handleSmartDraftRequest(params: {
   }
 
   const parsed = geminiResult.data;
-  const rawCategory = String(parsed.category || 'Other');
-  const category: CanonicalItemCategory = CANONICAL_ITEM_CATEGORIES.includes(
-    rawCategory as CanonicalItemCategory
-  )
-    ? (rawCategory as CanonicalItemCategory)
-    : 'Other';
+  const category = normalizeCanonicalCategory(parsed.category);
 
   return jsonResponse({
     draft: {

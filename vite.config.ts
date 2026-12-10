@@ -29,6 +29,14 @@ const DEV_API_ROUTES: Record<string, { modulePath: string; exportName: string }>
     modulePath: '/functions/api/smart-search.ts',
     exportName: 'handleSmartSearchRequest',
   },
+  '/api/gemini-detective': {
+    modulePath: '/functions/api/gemini-detective.ts',
+    exportName: 'handleGeminiDetectiveRequest',
+  },
+  '/api/translate-ui': {
+    modulePath: '/functions/api/translate-ui.ts',
+    exportName: 'handleTranslateUiRequest',
+  },
 };
 
 function loadDevVars(): DevApiEnv {

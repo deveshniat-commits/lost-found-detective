@@ -5,6 +5,8 @@ import {
 import { handleMatchReportRequest } from '../functions/api/match-report';
 import { handleSmartDraftRequest } from '../functions/api/smart-draft';
 import { handleSmartSearchRequest } from '../functions/api/smart-search';
+import { handleGeminiDetectiveRequest } from '../functions/api/gemini-detective';
+import { handleTranslateUiRequest } from '../functions/api/translate-ui';
 
 interface WorkerEnv extends PagesFunctionEnv {
   ASSETS: {
@@ -63,6 +65,10 @@ export default {
       response = await handleSmartDraftRequest({ request, env });
     } else if (url.pathname === '/api/smart-search') {
       response = await handleSmartSearchRequest({ request, env });
+    } else if (url.pathname === '/api/gemini-detective') {
+      response = await handleGeminiDetectiveRequest({ request, env });
+    } else if (url.pathname === '/api/translate-ui') {
+      response = await handleTranslateUiRequest({ request, env });
     } else {
       response = await env.ASSETS.fetch(request);
     }

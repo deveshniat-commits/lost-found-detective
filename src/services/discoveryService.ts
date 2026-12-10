@@ -14,6 +14,7 @@ import {
   getSignedReportImageUrl,
   getSignedReportImageUrls,
 } from './storageService';
+import { getPublicGuestReports } from './publicGuestReportService';
 
 function isMissingPhase4Function(error: { code?: string; message?: string } | null): boolean {
   if (!error) return false;
@@ -143,6 +144,19 @@ export async function getPublicReportDetail(
   error: string | null;
   migrationMissing?: boolean;
 }> {
+  const guestMatch = getPublicGuestReports().find(
+    (g) => g.report_type === reportType && g.id === reportId
+  );
+  if (guestMatch) {
+    return {
+      data: {
+        ...guestMatch,
+        is_owner: false,
+      },
+      error: null,
+    };
+  }
+
   if (!supabase) {
     return { data: null, error: 'Supabase is not configured.' };
   }
