@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import {
   isSupabaseConfigured,
@@ -163,7 +163,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [loadProfile]);
 
-  const signUp = async ({
+  const signUp = useCallback(async ({
     fullName,
     email,
     password,
@@ -223,9 +223,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       success: true,
       needsEmailVerification,
     };
-  };
+  }, []);
 
-  const resendVerificationEmail = async (email: string): Promise<AuthActionResult> => {
+  const resendVerificationEmail = useCallback(async (email: string): Promise<AuthActionResult> => {
     if (!supabase) {
       return {
         success: false,
@@ -245,9 +245,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return { success: false, error: mapAuthErrorMessage(error.message) };
     }
     return { success: true };
-  };
+  }, []);
 
-  const signIn = async ({
+  const signIn = useCallback(async ({
     email,
     password,
     rememberSession,
@@ -282,9 +282,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     return { success: true };
-  };
+  }, [loadProfile]);
 
-  const signOut = async () => {
+  const signOut = useCallback(async () => {
     if (!supabase) return;
     await supabase.auth.signOut();
     setSession(null);
@@ -292,9 +292,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setProfile(null);
     setProfileError(null);
     setIsPasswordRecovery(false);
-  };
+  }, []);
 
-  const sendPasswordResetEmail = async (email: string): Promise<AuthActionResult> => {
+  const sendPasswordResetEmail = useCallback(async (email: string): Promise<AuthActionResult> => {
     if (!supabase) {
       return {
         success: false,
@@ -317,9 +317,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     return { success: true };
-  };
+  }, []);
 
-  const updatePassword = async (newPassword: string): Promise<AuthActionResult> => {
+  const updatePassword = useCallback(async (newPassword: string): Promise<AuthActionResult> => {
     if (!supabase) {
       return {
         success: false,
@@ -340,15 +340,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     setIsPasswordRecovery(false);
     return { success: true };
-  };
+  }, []);
 
-  const refreshProfile = async () => {
+  const refreshProfile = useCallback(async () => {
     if (user) {
       await loadProfile(user.id);
     }
-  };
+  }, [loadProfile, user]);
 
-  const updateProfile = async (
+  const updateProfile = useCallback(async (
     input: UpdateProfileInput
   ): Promise<AuthActionResult> => {
     if (!user) {
@@ -366,9 +366,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setProfile(result.profile);
     setProfileError(null);
     return { success: true };
-  };
+  }, [user]);
 
-  const uploadAvatar = async (file: File) => {
+  const uploadAvatar = useCallback(async (file: File) => {
     if (!user) {
       return {
         success: false,
@@ -406,40 +406,58 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       success: true,
       avatarUrl: uploadResult.avatarUrl,
     };
-  };
+  }, [profile?.full_name, user]);
 
-  const clearPasswordRecoveryFlag = () => setIsPasswordRecovery(false);
+  const clearPasswordRecoveryFlag = useCallback(() => setIsPasswordRecovery(false), []);
 
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        session,
-        profile,
-        isLoading,
-        isProfileLoading,
-        profileError,
-        migrationMissing,
-        isAuthenticated: Boolean(session && user),
-        // Strictly derived from database profile row; never from user metadata
-        isAdmin: profile?.role === 'admin',
-        isConfigured: isSupabaseConfigured,
-        isPasswordRecovery,
-        signUp,
-        resendVerificationEmail,
-        signIn,
-        signOut,
-        sendPasswordResetEmail,
-        updatePassword,
-        refreshProfile,
-        updateProfile,
-        uploadAvatar,
-        clearPasswordRecoveryFlag,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      user,
+      session,
+      profile,
+      isLoading,
+      isProfileLoading,
+      profileError,
+      migrationMissing,
+      isAuthenticated: Boolean(session && user),
+      // Strictly derived from database profile row; never from user metadata
+      isAdmin: profile?.role === 'admin',
+      isConfigured: isSupabaseConfigured,
+      isPasswordRecovery,
+      signUp,
+      resendVerificationEmail,
+      signIn,
+      signOut,
+      sendPasswordResetEmail,
+      updatePassword,
+      refreshProfile,
+      updateProfile,
+      uploadAvatar,
+      clearPasswordRecoveryFlag,
+    }),
+    [
+      user,
+      session,
+      profile,
+      isLoading,
+      isProfileLoading,
+      profileError,
+      migrationMissing,
+      isPasswordRecovery,
+      signUp,
+      resendVerificationEmail,
+      signIn,
+      signOut,
+      sendPasswordResetEmail,
+      updatePassword,
+      refreshProfile,
+      updateProfile,
+      uploadAvatar,
+      clearPasswordRecoveryFlag,
+    ]
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthContextValue {

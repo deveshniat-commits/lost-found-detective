@@ -15,7 +15,7 @@ import type {
 import { triggerReportAIAnalysis } from './aiAnalysisService';
 import {
   deleteReportImages,
-  getSignedReportImageUrl,
+  getSignedReportImageUrls,
   uploadReportImage,
 } from './storageService';
 
@@ -52,14 +52,19 @@ async function getAuthenticatedUserId(): Promise<string | null> {
 async function hydrateReportImageUrls<T extends { main_image_path: string; additional_image_paths: string[] }>(
   row: T
 ): Promise<T & { main_image_url: string | null; additional_image_urls: string[] }> {
-  const mainUrl = await getSignedReportImageUrl(row.main_image_path);
-  const additionalUrls = await Promise.all(
-    (row.additional_image_paths || []).map((p) => getSignedReportImageUrl(p))
-  );
+  const additionalPaths = row.additional_image_paths || [];
+  const urlMap = await getSignedReportImageUrls([
+    row.main_image_path,
+    ...additionalPaths,
+  ]);
+  const mainUrl = row.main_image_path ? urlMap[row.main_image_path] ?? null : null;
+  const additionalUrls = additionalPaths
+    .map((p) => urlMap[p] ?? null)
+    .filter((u): u is string => Boolean(u));
   return {
     ...row,
     main_image_url: mainUrl,
-    additional_image_urls: additionalUrls.filter((u): u is string => Boolean(u)),
+    additional_image_urls: additionalUrls,
   };
 }
 

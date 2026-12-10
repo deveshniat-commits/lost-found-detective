@@ -5,9 +5,11 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  ExternalLink,
   Eye,
   Loader2,
   MapPin,
+  Navigation,
   Palette,
   Send,
   ShieldCheck,
@@ -36,6 +38,11 @@ import type {
   ReportType,
 } from '../../types';
 import { formatDisplayDate, getReportTypeLabel, getStatusLabel } from '../../utils/formatters';
+import {
+  buildGoogleCalendarReminderUrl,
+  buildGoogleMapsAreaUrl,
+  buildGoogleMapsDirectionsUrl,
+} from '../../utils/googleLinks';
 
 const STATUS_BADGE_MAP: Record<LiveReportStatus, BadgeVariant> = {
   open: 'blue',
@@ -368,6 +375,40 @@ export function PublicItemDetailPage() {
             <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
               {detail.description}
             </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2 pt-1">
+            <a
+              href={buildGoogleMapsAreaUrl(detail.approx_latitude, detail.approx_longitude)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonClassNames({ variant: 'outline', size: 'sm' })}
+            >
+              <ExternalLink className="h-3.5 w-3.5 text-blue-600" />
+              Open Area in Google Maps
+            </a>
+            <a
+              href={buildGoogleMapsDirectionsUrl(detail.approx_latitude, detail.approx_longitude)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonClassNames({ variant: 'outline', size: 'sm' })}
+            >
+              <Navigation className="h-3.5 w-3.5 text-emerald-600" />
+              Google Maps Directions
+            </a>
+            <a
+              href={buildGoogleCalendarReminderUrl({
+                title: `Lost & Found Follow-Up: ${detail.item_name} (${detail.case_id})`,
+                details: `Follow up on ${detail.case_id} (${detail.category}) near ${detail.location_summary}.`,
+                location: detail.location_summary,
+              })}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonClassNames({ variant: 'outline', size: 'sm' })}
+            >
+              <Calendar className="h-3.5 w-3.5 text-violet-600" />
+              Add Follow-Up to Google Calendar
+            </a>
           </div>
 
           <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">

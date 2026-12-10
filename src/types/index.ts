@@ -212,6 +212,7 @@ export interface PublicDiscoveryQuery {
   maxDistanceKm?: number | null;
   page?: number;
   pageSize?: number;
+  includeSignedUrls?: boolean;
 }
 
 export interface PublicDiscoveryItem extends PublicReportListing {

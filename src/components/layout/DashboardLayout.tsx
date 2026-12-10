@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Bell,
@@ -66,6 +66,15 @@ export function DashboardLayout() {
     navigate('/login', { replace: true });
   };
 
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSidebarOpen(false);
+    };
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [sidebarOpen]);
+
   const renderNavLinks = (onNavigate?: () => void) => (
     <nav className="flex-1 space-y-1 px-3 py-4" aria-label="Dashboard Navigation">
       {navItems.map((item) => {
@@ -88,9 +97,10 @@ export function DashboardLayout() {
             {({ isActive }) => (
               <span className="flex items-center gap-3">
                 <Icon
+                  aria-hidden="true"
                   className={cn(
                     'h-4.5 w-4.5',
-                    isActive ? 'text-white' : 'text-slate-500'
+                    isActive ? 'text-white' : 'text-slate-600'
                   )}
                 />
                 <span>{item.label}</span>
@@ -104,10 +114,16 @@ export function DashboardLayout() {
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900">
+      <a
+        href="#dashboard-main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-[#0B1437] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg"
+      >
+        Skip to dashboard content
+      </a>
       {/* Desktop Sidebar */}
-      <aside className="hidden w-72 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
+      <aside aria-label="Dashboard sidebar" className="hidden w-72 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
         <div className="flex h-16 items-center justify-between border-b border-slate-200 px-5">
-          <Link to="/">
+          <Link to="/" aria-label="Lost and Found Detective Home">
             <Logo />
           </Link>
         </div>
@@ -150,8 +166,15 @@ export function DashboardLayout() {
 
       {/* Mobile Sidebar Drawer */}
       {sidebarOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div
+          id="dashboard-mobile-drawer"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Dashboard navigation menu"
+          className="fixed inset-0 z-50 flex lg:hidden"
+        >
           <div
+            aria-hidden="true"
             className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs"
             onClick={() => setSidebarOpen(false)}
           />
@@ -200,9 +223,11 @@ export function DashboardLayout() {
               type="button"
               onClick={() => setSidebarOpen(true)}
               aria-label="Open dashboard menu"
-              className="inline-flex items-center justify-center rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden cursor-pointer"
+              aria-expanded={sidebarOpen}
+              aria-controls="dashboard-mobile-drawer"
+              className="inline-flex items-center justify-center rounded-lg p-2 text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-600 lg:hidden cursor-pointer"
             >
-              <Menu className="h-5 w-5" />
+              <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
             <div className="flex items-center gap-2">
               <span className="text-sm font-semibold text-[#0B1437]">
@@ -245,7 +270,7 @@ export function DashboardLayout() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">
+        <main id="dashboard-main-content" tabIndex={-1} className="flex-1 p-4 focus:outline-none sm:p-6 lg:p-8">
           <div className="mx-auto max-w-6xl">
             <Outlet />
           </div>

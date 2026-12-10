@@ -27,9 +27,9 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   violet:
     'bg-violet-600 text-white shadow-sm shadow-violet-600/20 hover:bg-violet-700 focus-visible:ring-violet-500',
   outline:
-    'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 focus-visible:ring-blue-500',
+    'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 hover:border-slate-400 focus-visible:ring-blue-600',
   ghost:
-    'bg-transparent text-slate-700 hover:bg-slate-100 focus-visible:ring-blue-500',
+    'bg-transparent text-slate-800 hover:bg-slate-100 focus-visible:ring-blue-600',
   danger:
     'bg-rose-600 text-white shadow-sm hover:bg-rose-700 focus-visible:ring-rose-500',
 };
@@ -82,9 +82,9 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         className={buttonClassNames({ variant, size, fullWidth, className })}
         {...props}
       >
-        {leftIcon && <span className="shrink-0">{leftIcon}</span>}
+        {leftIcon && <span aria-hidden="true" className="shrink-0">{leftIcon}</span>}
         <span>{children}</span>
-        {rightIcon && <span className="shrink-0">{rightIcon}</span>}
+        {rightIcon && <span aria-hidden="true" className="shrink-0">{rightIcon}</span>}
       </button>
     );
   }

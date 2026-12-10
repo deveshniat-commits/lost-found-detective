@@ -14,6 +14,7 @@ import {
   RotateCcw,
   Search,
   SlidersHorizontal,
+  Sparkles,
   Tag,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -24,6 +25,7 @@ import {
   searchPublicReports,
   toggleSavedReport,
 } from '../../services/discoveryService';
+import { parseSmartDiscoveryQuery } from '../../services/googleAiFeaturesService';
 import type {
   DiscoverySortOption,
   ItemCategory,
@@ -98,6 +100,10 @@ export function DiscoveryCatalog({
   // Authenticated bookmarks
   const [savedKeys, setSavedKeys] = useState<Set<string>>(new Set());
   const [savedOnly, setSavedOnly] = useState(false);
+
+  // Google Gemini natural-language search
+  const [aiSearching, setAiSearching] = useState(false);
+  const [aiSearchNote, setAiSearchNote] = useState<string | null>(null);
   const [bookmarkError, setBookmarkError] = useState<string | null>(null);
 
   // Debounce search and location inputs
@@ -288,6 +294,30 @@ export function DiscoveryCatalog({
     });
   };
 
+  const handleAiSmartSearch = async () => {
+    const trimmed = searchInput.trim();
+    if (trimmed.length < 3 || aiSearching) return;
+    setAiSearching(true);
+    setAiSearchNote(null);
+    const res = await parseSmartDiscoveryQuery(trimmed);
+    setAiSearching(false);
+    if (!res.filters) {
+      setAiSearchNote(res.error || 'Google Gemini search is unavailable right now.');
+      return;
+    }
+
+    const f = res.filters;
+    setSearchInput(f.search);
+    setDebouncedSearch(f.search);
+    setReportType(f.reportType);
+    setCategory(f.category);
+    setLocationFilter(f.location);
+    setDebouncedLocation(f.location);
+    setDateFrom(f.dateFrom);
+    setPage(1);
+    setAiSearchNote(`Google Gemini: ${f.explanation}`);
+  };
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
@@ -396,15 +426,36 @@ export function DiscoveryCatalog({
 
         {/* Search & Sort Row */}
         <div className="grid gap-3 md:grid-cols-12">
-          <div className="relative md:col-span-6">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <TextInput
-              aria-label="Search public reports"
-              placeholder="Search item name, description, brand, category, or Case ID..."
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              className="pl-10"
-            />
+          <div className="flex gap-2 md:col-span-6">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <TextInput
+                aria-label="Search public reports"
+                placeholder="Search item, brand, Case ID, or ask Gemini (e.g. 'black wallet near station')..."
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && searchInput.trim().split(/\s+/).length >= 4) {
+                    void handleAiSmartSearch();
+                  }
+                }}
+                className="pl-10"
+              />
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={searchInput.trim().length < 3 || aiSearching}
+              onClick={handleAiSmartSearch}
+              title="Use Google Gemini to convert natural language into structured filters"
+              className="shrink-0"
+            >
+              <Sparkles className="h-4 w-4 text-violet-600" />
+              <span className="hidden sm:inline">
+                {aiSearching ? 'Thinking...' : 'Gemini AI'}
+              </span>
+            </Button>
           </div>
 
           <div className="md:col-span-3">
@@ -436,6 +487,22 @@ export function DiscoveryCatalog({
             </Button>
           </div>
         </div>
+
+        {aiSearchNote && (
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-violet-200 bg-violet-50/70 px-3.5 py-2 text-xs text-violet-900">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <Sparkles className="h-3.5 w-3.5 text-violet-600" />
+              {aiSearchNote}
+            </span>
+            <button
+              type="button"
+              onClick={() => setAiSearchNote(null)}
+              className="text-violet-700 hover:text-violet-900 font-semibold cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
         {/* Filter Panel */}
         {filtersOpen && (

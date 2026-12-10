@@ -113,9 +113,12 @@ export async function searchPublicReports(
   const totalCount = rows.length > 0 ? Number(rows[0].total_count ?? rows.length) : 0;
 
   const mappedRows = rows.map(mapDiscoveryRow);
-  const signedUrlMap = await getSignedReportImageUrls(
-    mappedRows.map((item) => item.main_image_path)
-  );
+  const signedUrlMap =
+    query.includeSignedUrls === false
+      ? {}
+      : await getSignedReportImageUrls(
+          mappedRows.map((item) => item.main_image_path)
+        );
   const items = mappedRows.map((item) => ({
     ...item,
     main_image_url: item.main_image_path

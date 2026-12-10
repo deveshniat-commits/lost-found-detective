@@ -13,7 +13,7 @@ import {
   ThumbsUp,
 } from 'lucide-react';
 import { Badge, type BadgeVariant } from '../../components/ui/Badge';
-import { Button } from '../../components/ui/Button';
+import { Button, buttonClassNames } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { SelectInput } from '../../components/ui/FormFields';
 import {
@@ -27,6 +27,7 @@ import type {
   ReportMatchItem,
 } from '../../types';
 import { formatDisplayDate } from '../../utils/formatters';
+import { buildGoogleCalendarReminderUrl } from '../../utils/googleLinks';
 
 const TIER_BADGE_MAP: Record<
   ConfidenceTier,
@@ -453,28 +454,43 @@ export function MatchesPage() {
                     </span>
                   </div>
 
-                  {canRespond && (
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={actingId === match.id}
-                        leftIcon={<ThumbsDown className="h-4 w-4 text-rose-600" />}
-                        onClick={() => void handleDecision(match, 'rejected')}
-                      >
-                        Not a Match
-                      </Button>
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        disabled={actingId === match.id}
-                        leftIcon={<ThumbsUp className="h-4 w-4" />}
-                        onClick={() => void handleDecision(match, 'accepted')}
-                      >
-                        Request Verification
-                      </Button>
-                    </div>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <a
+                      href={buildGoogleCalendarReminderUrl({
+                        title: `Match Verification Follow-Up: ${match.counterpart_item_name} (${match.match_code})`,
+                        details: `Review match ${match.match_code} (${overallPct}% score) between ${match.my_case_id} and ${match.counterpart_case_id}.`,
+                      })}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={buttonClassNames({ variant: 'outline', size: 'sm' })}
+                    >
+                      <Calendar className="h-4 w-4 text-violet-600" />
+                      Google Calendar Reminder
+                    </a>
+
+                    {canRespond && (
+                      <>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={actingId === match.id}
+                          leftIcon={<ThumbsDown className="h-4 w-4 text-rose-600" />}
+                          onClick={() => void handleDecision(match, 'rejected')}
+                        >
+                          Not a Match
+                        </Button>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          disabled={actingId === match.id}
+                          leftIcon={<ThumbsUp className="h-4 w-4" />}
+                          onClick={() => void handleDecision(match, 'accepted')}
+                        >
+                          Request Verification
+                        </Button>
+                      </>
+                    )}
+                  </div>
                 </div>
               </Card>
             );

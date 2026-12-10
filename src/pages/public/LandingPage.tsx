@@ -18,6 +18,7 @@ import { Link } from 'react-router-dom';
 import { Badge } from '../../components/ui/Badge';
 import { buttonClassNames } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
+import { INITIAL_SAMPLE_REPORTS } from '../../data/mockData';
 import { searchPublicReports } from '../../services/discoveryService';
 import type { PublicDiscoveryItem } from '../../types';
 import { formatDisplayDate, getReportTypeLabel } from '../../utils/formatters';
@@ -62,8 +63,8 @@ export function LandingPage() {
       setLoading(true);
       const [allRes, lostRes, foundRes] = await Promise.all([
         searchPublicReports({ page: 1, pageSize: 3 }),
-        searchPublicReports({ reportType: 'lost', page: 1, pageSize: 1 }),
-        searchPublicReports({ reportType: 'found', page: 1, pageSize: 1 }),
+        searchPublicReports({ reportType: 'lost', page: 1, pageSize: 1, includeSignedUrls: false }),
+        searchPublicReports({ reportType: 'found', page: 1, pageSize: 1, includeSignedUrls: false }),
       ]);
       if (!mounted) return;
       setRecentItems(allRes.items);
@@ -199,14 +200,31 @@ export function LandingPage() {
                       <span>Loading live reports...</span>
                     </div>
                   ) : recentItems.length === 0 ? (
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center">
-                      <p className="text-sm font-medium text-slate-800">
-                        No active public reports yet
-                      </p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        Submit a lost or found report to start matching belongings.
-                      </p>
-                    </div>
+                    INITIAL_SAMPLE_REPORTS.slice(0, 2).map((sample) => (
+                      <Link
+                        key={sample.id}
+                        to="/browse"
+                        className="block rounded-xl border border-slate-200 bg-slate-50 p-3.5 transition-colors hover:border-blue-300 hover:bg-blue-50/40"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-sm font-semibold text-slate-900">
+                            {sample.itemName}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <Badge variant="neutral">Sample</Badge>
+                            <Badge
+                              variant={sample.type === 'lost' ? 'rose' : 'emerald'}
+                            >
+                              {sample.type === 'lost' ? 'Lost' : 'Found'}
+                            </Badge>
+                          </div>
+                        </div>
+                        <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-600">
+                          <MapPin className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                          <span className="truncate">{sample.location}</span>
+                        </p>
+                      </Link>
+                    ))
                   ) : (
                     recentItems.slice(0, 2).map((item) => (
                       <Link
@@ -365,28 +383,78 @@ export function LandingPage() {
               ))}
             </div>
           ) : recentItems.length === 0 ? (
-            <Card className="mt-10 py-12 text-center">
-              <p className="text-base font-semibold text-slate-900">
-                No active reports posted yet
-              </p>
-              <p className="mt-1 text-sm text-slate-600">
-                Be the first to report a lost or found item to help reunite belongings.
-              </p>
-              <div className="mt-5 flex flex-wrap justify-center gap-3">
-                <Link
-                  to="/dashboard/report-lost"
-                  className={buttonClassNames({ variant: 'primary', size: 'sm' })}
-                >
-                  Report Lost Item
-                </Link>
-                <Link
-                  to="/dashboard/report-found"
-                  className={buttonClassNames({ variant: 'violet', size: 'sm' })}
-                >
-                  Report Found Item
-                </Link>
+            <div className="mt-10 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-2.5 text-xs text-blue-950">
+                <span>
+                  Showing <strong>Sample Showcase Listings</strong> while waiting for the first live community submissions.
+                </span>
+                <div className="flex gap-2">
+                  <Link
+                    to="/dashboard/report-lost"
+                    className="font-semibold text-blue-700 hover:underline"
+                  >
+                    Report Lost Item →
+                  </Link>
+                  <Link
+                    to="/dashboard/report-found"
+                    className="font-semibold text-violet-700 hover:underline"
+                  >
+                    Report Found Item →
+                  </Link>
+                </div>
               </div>
-            </Card>
+
+              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                {INITIAL_SAMPLE_REPORTS.slice(0, 6).map((sample) => (
+                  <Card
+                    key={sample.id}
+                    hoverable
+                    padding="none"
+                    className="flex h-full flex-col overflow-hidden"
+                  >
+                    <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
+                      <img
+                        src={sample.imageUrl}
+                        alt={sample.imageAlt}
+                        className="h-full w-full object-cover"
+                      />
+                      <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
+                        <Badge
+                          variant={sample.type === 'lost' ? 'rose' : 'emerald'}
+                          dot
+                        >
+                          {sample.type === 'lost' ? 'Lost Item' : 'Found Item'}
+                        </Badge>
+                        <Badge variant="neutral">Sample</Badge>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-1 flex-col p-5">
+                      <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                        <Tag className="h-3.5 w-3.5 text-slate-400" />
+                        <span>{sample.category}</span>
+                      </div>
+                      <h3 className="line-clamp-1 text-base font-bold text-[#0B1437]">
+                        {sample.itemName}
+                      </h3>
+                      <p className="mt-1.5 line-clamp-2 flex-1 text-xs leading-relaxed text-slate-600">
+                        {sample.description}
+                      </p>
+                      <div className="mt-4 space-y-1.5 border-t border-slate-100 pt-3 text-xs text-slate-600">
+                        <p className="flex items-center gap-1.5">
+                          <MapPin className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                          <span className="truncate">{sample.location}</span>
+                        </p>
+                        <p className="flex items-center gap-1.5">
+                          <Calendar className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                          <span>{formatDisplayDate(sample.date)}</span>
+                        </p>
+                      </div>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            </div>
           ) : (
             <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {recentItems.map((item) => (

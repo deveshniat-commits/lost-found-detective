@@ -67,6 +67,207 @@ export interface VerifiedReportRequestContext {
   forceRetry: boolean;
 }
 
+export const MAX_STANDARD_JSON_BYTES = 16_384;
+
+export async function readBoundedJsonBody<T = Record<string, unknown>>(
+  request: Request,
+  maxBytes = MAX_STANDARD_JSON_BYTES
+): Promise<{ ok: true; body: T } | { ok: false; response: Response }> {
+  const contentLengthHeader = request.headers.get('Content-Length');
+  if (contentLengthHeader) {
+    const declaredLength = Number(contentLengthHeader);
+    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+      return {
+        ok: false,
+        response: jsonResponse(
+          { error: 'Request payload exceeds maximum allowed size.' },
+          413
+        ),
+      };
+    }
+  }
+
+  let rawText: string;
+  try {
+    rawText = await request.text();
+  } catch {
+    return {
+      ok: false,
+      response: jsonResponse({ error: 'Unable to read request body.' }, 400),
+    };
+  }
+
+  if (rawText.length > maxBytes) {
+    return {
+      ok: false,
+      response: jsonResponse(
+        { error: 'Request payload exceeds maximum allowed size.' },
+        413
+      ),
+    };
+  }
+
+  try {
+    const parsed = JSON.parse(rawText) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {
+        ok: false,
+        response: jsonResponse({ error: 'JSON body must be an object.' }, 400),
+      };
+    }
+    return { ok: true, body: parsed as T };
+  } catch {
+    return {
+      ok: false,
+      response: jsonResponse({ error: 'Invalid JSON request body.' }, 400),
+    };
+  }
+}
+
+export async function verifySupabaseBearerUser(params: {
+  request: Request;
+  supabaseUrl: string;
+  supabaseKey: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{ ok: true; bearerToken: string; userId: string } | { ok: false; response: Response }> {
+  const { request, supabaseUrl, supabaseKey, fetchImpl = fetch } = params;
+
+  const authHeader = request.headers.get('Authorization') || '';
+  const bearerToken = authHeader.startsWith('Bearer ')
+    ? authHeader.slice(7).trim()
+    : '';
+  if (!bearerToken) {
+    return {
+      ok: false,
+      response: jsonResponse(
+        { error: 'Unauthorized: missing Bearer token.' },
+        401
+      ),
+    };
+  }
+
+  const userRes = await fetchImpl(`${supabaseUrl}/auth/v1/user`, {
+    headers: {
+      apikey: supabaseKey,
+      Authorization: `Bearer ${bearerToken}`,
+    },
+  });
+
+  if (!userRes.ok) {
+    return {
+      ok: false,
+      response: jsonResponse(
+        { error: 'Unauthorized: invalid or expired session.' },
+        401
+      ),
+    };
+  }
+
+  const authUser = (await userRes.json()) as { id?: string };
+  if (!authUser.id) {
+    return {
+      ok: false,
+      response: jsonResponse(
+        { error: 'Unauthorized: unable to verify user identity.' },
+        401
+      ),
+    };
+  }
+
+  return { ok: true, bearerToken, userId: authUser.id };
+}
+
+export function parseGeminiJsonPayload(text: string): unknown {
+  const trimmed = text.trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  return JSON.parse(fenced ? fenced[1].trim() : trimmed);
+}
+
+export async function callGeminiJsonGenerateContent(params: {
+  apiKey: string;
+  model: string;
+  parts: Array<Record<string, unknown>>;
+  timeoutMs?: number;
+  fetchImpl?: typeof fetch;
+  label: string;
+}): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; response: Response }> {
+  const {
+    apiKey,
+    model,
+    parts,
+    timeoutMs = 15_000,
+    fetchImpl = fetch,
+    label,
+  } = params;
+
+  const cleanModel = (model || DEFAULT_GEMINI_MODEL).replace(/^models\//, '');
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    cleanModel
+  )}:generateContent`;
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const res = await fetchImpl(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts }],
+        generationConfig: {
+          temperature: 0.1,
+          responseMimeType: 'application/json',
+        },
+      }),
+    });
+
+    if (!res.ok) {
+      return {
+        ok: false,
+        response: jsonResponse(
+          { error: `${label} returned ${res.status}.` },
+          res.status === 429 ? 429 : 502
+        ),
+      };
+    }
+
+    const data = (await res.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const parsed = parseGeminiJsonPayload(rawText);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {
+        ok: false,
+        response: jsonResponse(
+          { error: `${label} returned an invalid response structure.` },
+          502
+        ),
+      };
+    }
+    return { ok: true, data: parsed as Record<string, unknown> };
+  } catch (err) {
+    return {
+      ok: false,
+      response: jsonResponse(
+        {
+          error:
+            err instanceof Error && err.name === 'AbortError'
+              ? `${label} timed out.`
+              : `Unable to complete ${label}.`,
+        },
+        502
+      ),
+    };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 export async function authenticateReportApiRequest(params: {
   request: Request;
   env: PagesFunctionEnv;
@@ -115,10 +316,7 @@ export async function authenticateReportApiRequest(params: {
   }
 
   const authHeader = request.headers.get('Authorization') || '';
-  const bearerToken = authHeader.startsWith('Bearer ')
-    ? authHeader.slice(7).trim()
-    : '';
-  if (!bearerToken) {
+  if (!authHeader.startsWith('Bearer ') || !authHeader.slice(7).trim()) {
     return {
       ok: false,
       response: jsonResponse(
@@ -128,19 +326,15 @@ export async function authenticateReportApiRequest(params: {
     };
   }
 
-  let body: { report_id?: unknown; report_type?: unknown; force_retry?: unknown };
-  try {
-    body = (await request.json()) as {
-      report_id?: unknown;
-      report_type?: unknown;
-      force_retry?: unknown;
-    };
-  } catch {
-    return {
-      ok: false,
-      response: jsonResponse({ error: 'Invalid JSON request body.' }, 400),
-    };
+  const bodyResult = await readBoundedJsonBody<{
+    report_id?: unknown;
+    report_type?: unknown;
+    force_retry?: unknown;
+  }>(request);
+  if (!bodyResult.ok) {
+    return bodyResult;
   }
+  const body = bodyResult.body;
 
   const reportId =
     typeof body.report_id === 'string' ? body.report_id.trim() : '';
@@ -163,35 +357,17 @@ export async function authenticateReportApiRequest(params: {
     };
   }
 
-  const userRes = await fetchImpl(`${supabaseUrl}/auth/v1/user`, {
-    headers: {
-      apikey: supabaseKey,
-      Authorization: `Bearer ${bearerToken}`,
-    },
+  const userAuth = await verifySupabaseBearerUser({
+    request,
+    supabaseUrl,
+    supabaseKey,
+    fetchImpl,
   });
-
-  if (!userRes.ok) {
-    return {
-      ok: false,
-      response: jsonResponse(
-        { error: 'Unauthorized: invalid or expired session.' },
-        401
-      ),
-    };
+  if (!userAuth.ok) {
+    return userAuth;
   }
 
-  const authUser = (await userRes.json()) as { id?: string };
-  if (!authUser.id) {
-    return {
-      ok: false,
-      response: jsonResponse(
-        { error: 'Unauthorized: unable to verify user identity.' },
-        401
-      ),
-    };
-  }
-
-  if (!rateLimiter.check(authUser.id)) {
+  if (!rateLimiter.check(userAuth.userId)) {
     return {
       ok: false,
       response: jsonResponse({ error: rateLimitMessage }, 429, {
@@ -207,8 +383,8 @@ export async function authenticateReportApiRequest(params: {
       geminiModel,
       supabaseUrl,
       supabaseKey,
-      bearerToken,
-      userId: authUser.id,
+      bearerToken: userAuth.bearerToken,
+      userId: userAuth.userId,
       reportId,
       reportType,
       forceRetry,

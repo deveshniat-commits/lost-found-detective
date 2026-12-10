@@ -7,7 +7,7 @@ import { Card } from '../../components/ui/Card';
 import { DemoBanner } from '../../components/ui/DemoBanner';
 import { FormField, PasswordInput, TextInput } from '../../components/ui/FormFields';
 import { useAuth } from '../../context/AuthContext';
-import { getRememberSessionPreference } from '../../lib/supabase';
+import { getRememberSessionPreference, supabase } from '../../lib/supabase';
 
 interface LoginErrors {
   email?: string;
@@ -28,6 +28,26 @@ export function LoginPage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+
+  const handleGoogleSignIn = async () => {
+    if (!supabase || !isConfigured) return;
+    setSubmitError(null);
+    setGoogleLoading(true);
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: `${window.location.origin}/dashboard`,
+      },
+    });
+    if (error) {
+      setGoogleLoading(false);
+      setSubmitError(
+        error.message ||
+          'Google Sign-In is not enabled on this Supabase project yet. Use email & password or enable Google OAuth in Supabase Auth.'
+      );
+    }
+  };
 
   const destination =
     (location.state as { from?: { pathname?: string } } | null)?.from?.pathname ||
@@ -173,6 +193,25 @@ export function LoginPage() {
               leftIcon={<LogIn className="h-4 w-4" />}
             >
               {submitting ? 'Signing in...' : 'Sign In'}
+            </Button>
+
+            <div className="relative py-1">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-slate-200" />
+              </div>
+              <div className="relative flex justify-center text-xs uppercase">
+                <span className="bg-white px-2 text-slate-400">or</span>
+              </div>
+            </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              fullWidth
+              disabled={googleLoading || !isConfigured}
+              onClick={handleGoogleSignIn}
+            >
+              {googleLoading ? 'Connecting to Google...' : 'Continue with Google'}
             </Button>
           </form>
 

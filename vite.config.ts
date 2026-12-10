@@ -4,13 +4,34 @@ import type { IncomingMessage } from 'node:http';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import {
-  handleAnalyzeReportRequest,
-  type PagesFunctionEnv,
-} from './functions/api/analyze-report';
-import { handleMatchReportRequest } from './functions/api/match-report';
 
-function loadDevVars(): PagesFunctionEnv {
+interface DevApiEnv {
+  GEMINI_API_KEY?: string;
+  GEMINI_MODEL?: string;
+  SUPABASE_URL?: string;
+  SUPABASE_PUBLISHABLE_KEY?: string;
+}
+
+const DEV_API_ROUTES: Record<string, { modulePath: string; exportName: string }> = {
+  '/api/analyze-report': {
+    modulePath: '/functions/api/analyze-report.ts',
+    exportName: 'handleAnalyzeReportRequest',
+  },
+  '/api/match-report': {
+    modulePath: '/functions/api/match-report.ts',
+    exportName: 'handleMatchReportRequest',
+  },
+  '/api/smart-draft': {
+    modulePath: '/functions/api/smart-draft.ts',
+    exportName: 'handleSmartDraftRequest',
+  },
+  '/api/smart-search': {
+    modulePath: '/functions/api/smart-search.ts',
+    exportName: 'handleSmartSearchRequest',
+  },
+};
+
+function loadDevVars(): DevApiEnv {
   const env: Record<string, string> = {};
   const devVarsPath = path.resolve(process.cwd(), '.dev.vars');
   if (fs.existsSync(devVarsPath)) {
@@ -48,10 +69,8 @@ function devServerApiPlugin(): Plugin {
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         const urlPath = (req.url || '').split('?')[0];
-        if (
-          urlPath !== '/api/analyze-report' &&
-          urlPath !== '/api/match-report'
-        ) {
+        const route = DEV_API_ROUTES[urlPath];
+        if (!route) {
           next();
           return;
         }
@@ -75,11 +94,15 @@ function devServerApiPlugin(): Plugin {
             body,
           });
 
-          const env = loadDevVars();
-          const webResponse =
-            urlPath === '/api/analyze-report'
-              ? await handleAnalyzeReportRequest({ request: webRequest, env })
-              : await handleMatchReportRequest({ request: webRequest, env });
+          const mod = await server.ssrLoadModule(route.modulePath);
+          const handler = mod[route.exportName] as (ctx: {
+            request: Request;
+            env: DevApiEnv;
+          }) => Promise<Response>;
+          const webResponse = await handler({
+            request: webRequest,
+            env: loadDevVars(),
+          });
 
           res.statusCode = webResponse.status;
           webResponse.headers.forEach((value, key) => {

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { CheckCircle2, RotateCcw, Send, ShieldAlert } from 'lucide-react';
+import { CheckCircle2, RotateCcw, Send, ShieldAlert, Sparkles } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { ITEM_CATEGORIES } from '../../data/mockData';
+import { generateSmartReportDraft } from '../../services/googleAiFeaturesService';
 import {
   createFoundReport,
   createLostReport,
@@ -127,6 +128,52 @@ export function LiveReportForm({
   const [uploadLabel, setUploadLabel] = useState<string>('');
   const [createdReport, setCreatedReport] = useState<LiveReport | null>(null);
   const [aiStatusNote, setAiStatusNote] = useState<string | null>(null);
+  const [smartFilling, setSmartFilling] = useState(false);
+  const [smartFillStatus, setSmartFillStatus] = useState<string | null>(null);
+
+  const handleSmartFill = async () => {
+    if (!values.mainFile || smartFilling) return;
+    setSmartFilling(true);
+    setSmartFillStatus(null);
+    const result = await generateSmartReportDraft({
+      file: values.mainFile,
+      reportType,
+    });
+    setSmartFilling(false);
+
+    if (!result.draft) {
+      setSmartFillStatus(
+        result.error || 'Google Gemini Smart Fill is unavailable right now.'
+      );
+      return;
+    }
+
+    const draft = result.draft;
+    setValues((prev) => ({
+      ...prev,
+      itemName: prev.itemName.trim() ? prev.itemName : draft.item_name,
+      category: prev.category ? prev.category : draft.category,
+      brand: prev.brand.trim() ? prev.brand : draft.brand,
+      colour: prev.colour.trim() ? prev.colour : draft.colour,
+      description: prev.description.trim() ? prev.description : draft.description,
+      traitsOrCharacteristics: prev.traitsOrCharacteristics.trim()
+        ? prev.traitsOrCharacteristics
+        : draft.traits_or_characteristics,
+    }));
+    setErrors((prev) => ({
+      ...prev,
+      itemName: undefined,
+      category: undefined,
+      colour: undefined,
+      description: undefined,
+      traitsOrCharacteristics: undefined,
+    }));
+    setSmartFillStatus(
+      `Google Gemini (${result.model || 'gemini-2.5-flash'}) filled empty fields from your photo (${Math.round(
+        draft.confidence * 100
+      )}% confidence). Review before submitting.`
+    );
+  };
 
   const existingAdditionalImages = (existingReport?.additional_image_paths || [])
     .map((path, index) => ({
@@ -573,6 +620,34 @@ export function LiveReportForm({
             uploadProgress={uploadProgress}
             uploadLabel={uploadLabel}
           />
+
+          <div className="flex flex-col gap-3 rounded-2xl border border-violet-200 bg-gradient-to-r from-violet-50/80 via-white to-blue-50/80 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-0.5">
+              <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+                <Sparkles className="h-4 w-4 text-violet-600" />
+                Google Gemini Vision Smart Fill
+              </p>
+              <p className="text-xs text-slate-600">
+                {values.mainFile
+                  ? 'Let Google Gemini inspect your uploaded photo and pre-fill empty item details.'
+                  : 'Upload a main photograph above to auto-fill item details with Google Gemini.'}
+              </p>
+              {smartFillStatus && (
+                <p className="text-xs font-medium text-violet-800">{smartFillStatus}</p>
+              )}
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={!values.mainFile || smartFilling}
+              onClick={handleSmartFill}
+              className="shrink-0"
+            >
+              <Sparkles className="h-4 w-4 text-violet-600" />
+              {smartFilling ? 'Analyzing Photo...' : 'Auto-Fill with Gemini'}
+            </Button>
+          </div>
 
           <LocationPicker
             idPrefix={idPrefix}
