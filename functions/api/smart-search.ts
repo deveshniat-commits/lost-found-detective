@@ -1,3 +1,4 @@
+import { CANONICAL_ITEM_CATEGORIES } from '../../shared/categories';
 import { DEFAULT_GEMINI_MODEL } from '../../shared/geminiAnalyzer';
 import {
   callGeminiJsonGenerateContent,
@@ -9,18 +10,7 @@ import type { PagesFunctionEnv } from './analyze-report';
 
 const searchRateLimiter = new SlidingWindowRateLimiter(60_000, 20);
 
-const ALLOWED_CATEGORIES = [
-  'all',
-  'Electronics',
-  'Bags & Backpacks',
-  'Wallets & IDs',
-  'Keys & Access Cards',
-  'Jewelry & Watches',
-  'Clothing & Accessories',
-  'Documents & Books',
-  'Bottles & Everyday Gear',
-  'Other',
-] as const;
+const ALLOWED_CATEGORIES = ['all', ...CANONICAL_ITEM_CATEGORIES] as const;
 
 export async function handleSmartSearchRequest(params: {
   request: Request;

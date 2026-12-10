@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { handleSmartDraftRequest } from '../../functions/api/smart-draft';
 import { handleSmartSearchRequest } from '../../functions/api/smart-search';
+import worker from '../../workers/entry';
 import {
   buildGoogleCalendarReminderUrl,
   buildGoogleMapsAreaUrl,
@@ -26,7 +27,7 @@ describe('Google Services Integration (Gemini Smart Draft, Smart Search, Maps & 
     expect(calUrl).toContain('Follow-Up%3A+Black+Wallet');
   });
 
-  it('parses natural-language discovery queries via Google Gemini smart-search API', async () => {
+  it('parses natural-language discovery queries via Google Gemini smart-search API using header auth', async () => {
     const mockFetch = vi.fn().mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -81,8 +82,24 @@ describe('Google Services Integration (Gemini Smart Draft, Smart Search, Maps & 
     expect(data.filters.location).toBe('Central Station');
   });
 
-  it('rejects oversized smart-search payloads with 413', async () => {
-    const res = await handleSmartSearchRequest({
+  it('validates smart-search inputs (short query 400, oversized payload 413, GET 405)', async () => {
+    const getRes = await handleSmartSearchRequest({
+      request: new Request('https://example.com/api/smart-search', { method: 'GET' }),
+      env: { GEMINI_API_KEY: 'test-key' },
+    });
+    expect(getRes.status).toBe(405);
+
+    const shortRes = await handleSmartSearchRequest({
+      request: new Request('https://example.com/api/smart-search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: 'ab' }),
+      }),
+      env: { GEMINI_API_KEY: 'test-key' },
+    });
+    expect(shortRes.status).toBe(400);
+
+    const oversizedRes = await handleSmartSearchRequest({
       request: new Request('https://example.com/api/smart-search', {
         method: 'POST',
         headers: {
@@ -93,10 +110,28 @@ describe('Google Services Integration (Gemini Smart Draft, Smart Search, Maps & 
       }),
       env: { GEMINI_API_KEY: 'test-key' },
     });
-    expect(res.status).toBe(413);
+    expect(oversizedRes.status).toBe(413);
   });
 
-  it('drafts structured item fields from an uploaded photo via Google Gemini smart-draft API', async () => {
+  it('drafts structured canonical fields from an uploaded photo and rejects unauthenticated or invalid MIME requests', async () => {
+    const unauthRes = await handleSmartDraftRequest({
+      request: new Request('https://example.com/api/smart-draft', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          image_base64: 'dGVzdA==',
+          image_mime_type: 'image/jpeg',
+          report_type: 'lost',
+        }),
+      }),
+      env: {
+        GEMINI_API_KEY: 'test-key',
+        SUPABASE_URL: 'https://example.supabase.co',
+        SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
+      },
+    });
+    expect(unauthRes.status).toBe(401);
+
     const mockFetch = vi.fn(async (url: string | URL | Request) => {
       const target = String(url);
       if (target.includes('/auth/v1/user')) {
@@ -111,7 +146,7 @@ describe('Google Services Integration (Gemini Smart Draft, Smart Search, Maps & 
                   {
                     text: JSON.stringify({
                       item_name: 'Navy Canvas Backpack',
-                      category: 'Bags & Backpacks',
+                      category: 'Bags & Luggage',
                       brand: 'JanSport',
                       colour: 'Navy Blue',
                       description: 'A navy canvas backpack with front zippered pocket.',
@@ -127,6 +162,28 @@ describe('Google Services Integration (Gemini Smart Draft, Smart Search, Maps & 
         { status: 200 }
       );
     });
+
+    const badMimeRes = await handleSmartDraftRequest({
+      request: new Request('https://example.com/api/smart-draft', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer test-jwt',
+        },
+        body: JSON.stringify({
+          image_base64: 'dGVzdA==',
+          image_mime_type: 'image/svg+xml',
+          report_type: 'lost',
+        }),
+      }),
+      env: {
+        GEMINI_API_KEY: 'test-key',
+        SUPABASE_URL: 'https://example.supabase.co',
+        SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
+      },
+      fetchImpl: mockFetch as typeof fetch,
+    });
+    expect(badMimeRes.status).toBe(400);
 
     const res = await handleSmartDraftRequest({
       request: new Request('https://example.com/api/smart-draft', {
@@ -154,7 +211,40 @@ describe('Google Services Integration (Gemini Smart Draft, Smart Search, Maps & 
       draft: { item_name: string; category: string; brand: string };
     };
     expect(data.draft.item_name).toBe('Navy Canvas Backpack');
-    expect(data.draft.category).toBe('Bags & Backpacks');
+    expect(data.draft.category).toBe('Bags & Luggage');
     expect(data.draft.brand).toBe('JanSport');
+  });
+
+  it('attaches CSP, HSTS, COOP, and nosniff security headers on Worker responses', async () => {
+    const assetResponse = await worker.fetch(
+      new Request('https://example.com/'),
+      {
+        ASSETS: {
+          fetch: async () => new Response('<html></html>', { status: 200 }),
+        },
+      }
+    );
+
+    expect(assetResponse.status).toBe(200);
+    expect(assetResponse.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(assetResponse.headers.get('X-Frame-Options')).toBe('DENY');
+    expect(assetResponse.headers.get('Content-Security-Policy')).toContain(
+      "frame-ancestors 'none'"
+    );
+    expect(assetResponse.headers.get('Strict-Transport-Security')).toContain(
+      'max-age=31536000'
+    );
+
+    const apiResponse = await worker.fetch(
+      new Request('https://example.com/api/smart-search', { method: 'GET' }),
+      {
+        ASSETS: {
+          fetch: async () => new Response('not used', { status: 404 }),
+        },
+      }
+    );
+    expect(apiResponse.status).toBe(405);
+    expect(apiResponse.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(apiResponse.headers.get('Cache-Control')).toBe('no-store');
   });
 });

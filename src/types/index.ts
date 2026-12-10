@@ -1,14 +1,8 @@
+import type { CanonicalItemCategory } from '../../shared/categories';
+
 export type ReportType = 'lost' | 'found';
 
-export type ItemCategory =
-  | 'Electronics'
-  | 'Wallets & IDs'
-  | 'Keys'
-  | 'Bags & Luggage'
-  | 'Accessories'
-  | 'Documents'
-  | 'Clothing'
-  | 'Other';
+export type ItemCategory = CanonicalItemCategory;
 
 export type ReportStatus =
   | 'active'
@@ -32,35 +26,6 @@ export interface ItemReport {
   reportedBy: string;
   createdAt: string;
   isSample: boolean;
-}
-
-export interface ActivityItem {
-  id: string;
-  title: string;
-  description: string;
-  timestamp: string;
-  type: 'report' | 'status' | 'system';
-  isSample: boolean;
-}
-
-export interface NotificationItem {
-  id: string;
-  title: string;
-  message: string;
-  timestamp: string;
-  read: boolean;
-  category: 'status' | 'community' | 'demo';
-  relatedReportId?: string;
-  isSample: boolean;
-}
-
-export interface DemoUserProfile {
-  fullName: string;
-  email: string;
-  phone: string;
-  city: string;
-  preferredAlertChannel: 'In-App Demo Only' | 'Email (Planned)' | 'Telegram (Planned)';
-  bio: string;
 }
 
 export type UserRole = 'user' | 'admin';

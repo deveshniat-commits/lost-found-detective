@@ -1,3 +1,7 @@
+import {
+  CANONICAL_ITEM_CATEGORIES,
+  type CanonicalItemCategory,
+} from '../../shared/categories';
 import { DEFAULT_GEMINI_MODEL } from '../../shared/geminiAnalyzer';
 import {
   callGeminiJsonGenerateContent,
@@ -9,18 +13,6 @@ import {
 import type { PagesFunctionEnv } from './analyze-report';
 
 const draftRateLimiter = new SlidingWindowRateLimiter(60_000, 12);
-
-const ALLOWED_CATEGORIES = [
-  'Electronics',
-  'Bags & Backpacks',
-  'Wallets & IDs',
-  'Keys & Access Cards',
-  'Jewelry & Watches',
-  'Clothing & Accessories',
-  'Documents & Books',
-  'Bottles & Everyday Gear',
-  'Other',
-] as const;
 
 const ALLOWED_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_BASE64_CHARS = 8_500_000; // ~6.2 MB raw binary
@@ -110,7 +102,7 @@ export async function handleSmartDraftRequest(params: {
   const prompt = [
     `You are helping a user draft a ${reportType} item report from their photograph.`,
     'Inspect ONLY what is clearly visible in the image. Never invent invisible serial numbers, contents, or obscured logos.',
-    `Choose category strictly from: ${ALLOWED_CATEGORIES.join(', ')}.`,
+    `Choose category strictly from: ${CANONICAL_ITEM_CATEGORIES.join(', ')}.`,
     'Return ONLY a JSON object with:',
     '- item_name: concise title (3-6 words)',
     '- category: one of the allowed categories',
@@ -139,10 +131,10 @@ export async function handleSmartDraftRequest(params: {
 
   const parsed = geminiResult.data;
   const rawCategory = String(parsed.category || 'Other');
-  const category = ALLOWED_CATEGORIES.includes(
-    rawCategory as (typeof ALLOWED_CATEGORIES)[number]
+  const category: CanonicalItemCategory = CANONICAL_ITEM_CATEGORIES.includes(
+    rawCategory as CanonicalItemCategory
   )
-    ? rawCategory
+    ? (rawCategory as CanonicalItemCategory)
     : 'Other';
 
   return jsonResponse({
