@@ -378,7 +378,9 @@ export function PublicQuickReportPage({ reportType }: { reportType: ReportType }
             )}
 
             {smartFillNote && (
-              <p className="text-xs font-medium text-violet-800">{smartFillNote}</p>
+              <p role="status" aria-live="polite" className="text-xs font-medium text-violet-800">
+                {smartFillNote}
+              </p>
             )}
           </div>
 

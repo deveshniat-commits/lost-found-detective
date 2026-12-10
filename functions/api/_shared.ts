@@ -23,6 +23,17 @@ export function normalizeCanonicalCategory(raw: unknown): CanonicalItemCategory 
 export const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+/** Sanitize free-form user text before interpolating into model prompts. */
+export function sanitizePromptText(value: unknown, maxLength = 400): string {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/[`]/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLength);
+}
+
 export function jsonResponse(
   body: unknown,
   status = 200,
@@ -33,6 +44,7 @@ export function jsonResponse(
     headers: {
       'Content-Type': 'application/json',
       'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
       ...extraHeaders,
     },
   });
@@ -273,7 +285,7 @@ export async function callGeminiJsonGenerateContent(params: {
         body: payloadBody,
       });
 
-      clearTimeout(timerOrNull(timeoutId));
+      clearTimeout(timeoutId);
 
       if (!res.ok) {
         const isTransient = res.status === 429 || res.status >= 500;
@@ -330,10 +342,6 @@ export async function callGeminiJsonGenerateContent(params: {
     ok: false,
     response: jsonResponse({ error: lastErrorMessage }, lastStatus),
   };
-}
-
-function timerOrNull(id: ReturnType<typeof setTimeout>) {
-  return id;
 }
 
 export async function authenticateReportApiRequest(params: {

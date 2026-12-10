@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { LocationPicker } from '../../components/maps/LocationPicker';
-import { Badge, type BadgeVariant } from '../../components/ui/Badge';
+import { Badge } from '../../components/ui/Badge';
 import { Button, buttonClassNames } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { FormField, TextArea, TextInput } from '../../components/ui/FormFields';
@@ -33,13 +33,17 @@ import {
   toggleSavedReport,
 } from '../../services/discoveryService';
 import type {
-  LiveReportStatus,
   PublicDiscoveryItem,
   PublicReportDetail,
   ReportSighting,
   ReportType,
 } from '../../types';
-import { formatDisplayDate, getReportTypeLabel, getStatusLabel } from '../../utils/formatters';
+import {
+  formatDisplayDate,
+  getReportTypeLabel,
+  getStatusBadgeVariant,
+  getStatusLabel,
+} from '../../utils/formatters';
 import {
   buildGoogleCalendarReminderUrl,
   buildGoogleMapsAreaUrl,
@@ -47,14 +51,6 @@ import {
   buildGoogleTranslateUrl,
   buildGoogleWebSearchUrl,
 } from '../../utils/googleLinks';
-
-const STATUS_BADGE_MAP: Record<LiveReportStatus, BadgeVariant> = {
-  open: 'blue',
-  under_review: 'amber',
-  matched_pending_verification: 'violet',
-  recovered: 'emerald',
-  closed: 'neutral',
-};
 
 interface SightingErrors {
   location?: string;
@@ -251,7 +247,7 @@ export function PublicItemDetailPage() {
             <Badge variant="navy" className="font-mono">
               {detail.case_id}
             </Badge>
-            <Badge variant={STATUS_BADGE_MAP[detail.status]}>
+            <Badge variant={getStatusBadgeVariant(detail.status)}>
               {getStatusLabel(detail.status)}
             </Badge>
           </div>

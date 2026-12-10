@@ -6,6 +6,11 @@ import { handleSmartDraftRequest } from '../../functions/api/smart-draft';
 import { handleSmartSearchRequest } from '../../functions/api/smart-search';
 import { handleTranslateUiRequest } from '../../functions/api/translate-ui';
 import worker from '../../workers/entry';
+import {
+  normalizeCanonicalCategory,
+  sanitizePromptText,
+} from '../../functions/api/_shared';
+import { getStatusBadgeVariant } from '../utils/formatters';
 import { GoogleTranslateControl } from '../components/layout/GoogleTranslateControl';
 import { LanguageProvider, useTranslation } from '../context/LanguageContext';
 import {
@@ -496,6 +501,12 @@ describe('Google Services Integration (Gemini Detective, Smart Draft, Smart Sear
     expect(
       screen.getByRole('link', { name: /Open full page in Google Translate/i })
     ).toHaveAttribute('href', expect.stringContaining('translate.google.com/translate'));
+
+    expect(sanitizePromptText('Hello\n\x00world `test`', 30)).toBe("Hello world 'test'");
+    expect(normalizeCanonicalCategory('UnknownTag')).toBe('Other');
+    expect(normalizeCanonicalCategory('Electronics')).toBe('Electronics');
+    expect(getStatusBadgeVariant('matched_pending_verification')).toBe('violet');
+    expect(getStatusBadgeVariant('recovered')).toBe('emerald');
 
     fetchSpy.mockRestore();
   });

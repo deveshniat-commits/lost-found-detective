@@ -13,7 +13,7 @@ import {
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { LocationPicker } from '../../components/maps/LocationPicker';
 import { AIAnalysisPanel } from '../../components/reports/AIAnalysisPanel';
-import { Badge, type BadgeVariant } from '../../components/ui/Badge';
+import { Badge } from '../../components/ui/Badge';
 import { Button, buttonClassNames } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Modal } from '../../components/ui/Modal';
@@ -33,15 +33,12 @@ import type {
   ReportAIAnalysis,
   ReportType,
 } from '../../types';
-import { formatDisplayDate, getReportTypeLabel, getStatusLabel } from '../../utils/formatters';
-
-const STATUS_BADGE_MAP: Record<LiveReportStatus, BadgeVariant> = {
-  open: 'blue',
-  under_review: 'amber',
-  matched_pending_verification: 'violet',
-  recovered: 'emerald',
-  closed: 'neutral',
-};
+import {
+  formatDisplayDate,
+  getReportTypeLabel,
+  getStatusBadgeVariant,
+  getStatusLabel,
+} from '../../utils/formatters';
 
 export function ReportDetailPage() {
   const { type, id } = useParams<{ type: string; id: string }>();
@@ -227,7 +224,7 @@ export function ReportDetailPage() {
             <Badge variant="navy" className="font-mono">
               {report.case_id}
             </Badge>
-            <Badge variant={STATUS_BADGE_MAP[report.status]} dot>
+            <Badge variant={getStatusBadgeVariant(report.status)} dot>
               {getStatusLabel(report.status)}
             </Badge>
           </div>

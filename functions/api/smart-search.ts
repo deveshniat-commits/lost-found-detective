@@ -4,6 +4,7 @@ import {
   callGeminiJsonGenerateContent,
   jsonResponse,
   readBoundedJsonBody,
+  sanitizePromptText,
   SlidingWindowRateLimiter,
 } from './_shared';
 import type { PagesFunctionEnv } from './analyze-report';
@@ -53,10 +54,7 @@ export async function handleSmartSearchRequest(params: {
     return bodyResult.response;
   }
 
-  const query =
-    typeof bodyResult.body.query === 'string'
-      ? bodyResult.body.query.trim()
-      : '';
+  const query = sanitizePromptText(bodyResult.body.query, 300);
   if (query.length < 3 || query.length > 300) {
     return jsonResponse(
       { error: 'Please enter a search query between 3 and 300 characters.' },

@@ -14,7 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { Badge, type BadgeVariant } from '../../components/ui/Badge';
+import { Badge } from '../../components/ui/Badge';
 import { Button, buttonClassNames } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { SelectInput, TextInput } from '../../components/ui/FormFields';
@@ -37,15 +37,11 @@ import type {
   LostReport,
   ReportAIAnalysis,
 } from '../../types';
-import { formatDisplayDate, getStatusLabel } from '../../utils/formatters';
-
-const STATUS_BADGE_MAP: Record<LiveReportStatus, BadgeVariant> = {
-  open: 'blue',
-  under_review: 'amber',
-  matched_pending_verification: 'violet',
-  recovered: 'emerald',
-  closed: 'neutral',
-};
+import {
+  formatDisplayDate,
+  getStatusBadgeVariant,
+  getStatusLabel,
+} from '../../utils/formatters';
 
 export function MyReportsPage() {
   const [activeTab, setActiveTab] = useState<'lost' | 'found'>('lost');
@@ -355,7 +351,7 @@ export function MyReportsPage() {
                         <Badge variant="navy" className="font-mono">
                           {report.case_id}
                         </Badge>
-                        <Badge variant={STATUS_BADGE_MAP[report.status]} dot>
+                        <Badge variant={getStatusBadgeVariant(report.status)} dot>
                           {getStatusLabel(report.status)}
                         </Badge>
                         <Badge

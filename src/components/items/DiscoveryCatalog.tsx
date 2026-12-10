@@ -1,24 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  AlertTriangle,
-  Bookmark,
-  Calendar,
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  LayoutGrid,
-  List,
-  Map as MapIcon,
-  MapPin,
-  Mic,
-  MicOff,
-  Navigation,
-  RotateCcw,
-  Search,
-  SlidersHorizontal,
-  Sparkles,
-  Tag,
-} from 'lucide-react';
+import { AlertTriangle, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { INITIAL_SAMPLE_REPORTS, ITEM_CATEGORIES } from '../../data/mockData';
@@ -37,22 +18,12 @@ import type {
   PublicDiscoveryItem,
   ReportType,
 } from '../../types';
-import { cn } from '../../utils/cn';
-import { formatDisplayDate, getReportTypeLabel, getStatusLabel } from '../../utils/formatters';
 import { DiscoveryClusterMap } from '../maps/DiscoveryClusterMap';
-import { Badge, type BadgeVariant } from '../ui/Badge';
 import { Button, buttonClassNames } from '../ui/Button';
 import { Card } from '../ui/Card';
-import { FormField, SelectInput, TextInput } from '../ui/FormFields';
+import { DiscoveryFilterBar } from './DiscoveryFilterBar';
+import { DiscoveryItemCard } from './DiscoveryItemCard';
 import { SampleItemCard } from './SampleItemCard';
-
-const STATUS_BADGE_MAP: Record<LiveReportStatus, BadgeVariant> = {
-  open: 'blue',
-  under_review: 'amber',
-  matched_pending_verification: 'violet',
-  recovered: 'emerald',
-  closed: 'neutral',
-};
 
 const PAGE_SIZE = 9;
 
@@ -469,7 +440,11 @@ export function DiscoveryCatalog({
           </h1>
           <p className="mt-1 text-sm text-slate-600">{subheading}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-sm font-medium text-slate-600">
+        <div
+          className="flex flex-wrap items-center gap-3 text-sm font-medium text-slate-600"
+          role="status"
+          aria-live="polite"
+        >
           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
             <span className="relative flex h-2 w-2" aria-hidden="true">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
@@ -488,362 +463,74 @@ export function DiscoveryCatalog({
         </div>
       </div>
 
-      {/* Tabs + View Switcher + Search Bar */}
-      <Card padding="sm" className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Lost / Found Tabs */}
-          <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Report type tabs">
-            {(['all', 'lost', 'found'] as const).map((tab) => (
-              <Button
-                key={tab}
-                role="tab"
-                aria-selected={reportType === tab}
-                variant={
-                  reportType === tab
-                    ? tab === 'found'
-                      ? 'violet'
-                      : tab === 'lost'
-                      ? 'primary'
-                      : 'secondary'
-                    : 'outline'
-                }
-                size="sm"
-                onClick={() => {
-                  setReportType(tab);
-                  setPage(1);
-                }}
-              >
-                {tab === 'all'
-                  ? 'All Reports'
-                  : tab === 'lost'
-                  ? 'Lost Items'
-                  : 'Found Items'}
-              </Button>
-            ))}
-          </div>
-
-          {/* Grid / List / Map Switcher */}
-          <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 p-1">
-            <button
-              type="button"
-              onClick={() => setViewMode('grid')}
-              aria-label="Grid view"
-              aria-pressed={viewMode === 'grid'}
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium cursor-pointer',
-                viewMode === 'grid'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              )}
-            >
-              <LayoutGrid className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Grid</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('list')}
-              aria-label="List view"
-              aria-pressed={viewMode === 'list'}
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium cursor-pointer',
-                viewMode === 'list'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              )}
-            >
-              <List className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">List</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('map')}
-              aria-label="Map view"
-              aria-pressed={viewMode === 'map'}
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium cursor-pointer',
-                viewMode === 'map'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              )}
-            >
-              <MapIcon className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Map</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Search & Sort Row */}
-        <div className="grid gap-3 md:grid-cols-12">
-          <div className="flex gap-2 md:col-span-6">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <TextInput
-                aria-label="Search public reports"
-                placeholder="Search item, brand, Case ID, or ask Gemini (e.g. 'black wallet near station')..."
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && searchInput.trim().split(/\s+/).length >= 4) {
-                    void handleAiSmartSearch();
-                  }
-                }}
-                className="pl-10"
-              />
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleVoiceSearch}
-              disabled={listeningVoice}
-              aria-label={listeningVoice ? 'Listening for voice search' : 'Voice search with Web Speech'}
-              title="Voice Search (Google / Web Speech)"
-              className="shrink-0"
-            >
-              {listeningVoice ? (
-                <MicOff className="h-4 w-4 text-rose-600" aria-hidden="true" />
-              ) : (
-                <Mic className="h-4 w-4 text-blue-600" aria-hidden="true" />
-              )}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={searchInput.trim().length < 3 || aiSearching}
-              onClick={handleAiSmartSearch}
-              title="Use Google Gemini to convert natural language into structured filters"
-              className="shrink-0"
-            >
-              <Sparkles className="h-4 w-4 text-violet-600" />
-              <span className="hidden sm:inline">
-                {aiSearching ? 'Thinking...' : 'Gemini AI'}
-              </span>
-            </Button>
-          </div>
-
-          <div className="md:col-span-3">
-            <SelectInput
-              aria-label="Sort reports"
-              value={sort}
-              onChange={(e) => {
-                setSort(e.target.value as DiscoverySortOption);
-                setPage(1);
-              }}
-            >
-              <option value="newest">Sort: Newest First</option>
-              <option value="oldest">Sort: Oldest First</option>
-              <option value="distance" disabled={!referencePoint}>
-                Sort: Nearest Distance {!referencePoint ? '(Set Area First)' : ''}
-              </option>
-            </SelectInput>
-          </div>
-
-          <div className="flex items-center gap-2 md:col-span-3">
-            <Button
-              type="button"
-              variant="outline"
-              fullWidth
-              leftIcon={<SlidersHorizontal className="h-4 w-4" />}
-              onClick={() => setFiltersOpen((prev) => !prev)}
-            >
-              {filtersOpen ? 'Hide Filters' : 'Show Filters'}
-            </Button>
-          </div>
-        </div>
-
-        {aiSearchNote && (
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-violet-200 bg-violet-50/70 px-3.5 py-2 text-xs text-violet-900">
-            <span className="inline-flex items-center gap-1.5 font-medium">
-              <Sparkles className="h-3.5 w-3.5 text-violet-600" />
-              {aiSearchNote}
-            </span>
-            <button
-              type="button"
-              onClick={() => setAiSearchNote(null)}
-              className="text-violet-700 hover:text-violet-900 font-semibold cursor-pointer"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
-
-        {/* Filter Panel */}
-        {filtersOpen && (
-          <div className="space-y-4 border-t border-slate-100 pt-4">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-              <FormField id="filter-category" label="Category">
-                <SelectInput
-                  id="filter-category"
-                  value={category}
-                  onChange={(e) => {
-                    setCategory(e.target.value as 'all' | ItemCategory);
-                    setPage(1);
-                  }}
-                >
-                  <option value="all">All Categories</option>
-                  {ITEM_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </SelectInput>
-              </FormField>
-
-              <FormField id="filter-location" label="Location Keyword">
-                <TextInput
-                  id="filter-location"
-                  placeholder="e.g., Library, Metro"
-                  value={locationFilter}
-                  onChange={(e) => setLocationFilter(e.target.value)}
-                />
-              </FormField>
-
-              <FormField id="filter-status" label="Report Status">
-                <SelectInput
-                  id="filter-status"
-                  value={statusFilter}
-                  onChange={(e) => {
-                    setStatusFilter(e.target.value as 'all' | LiveReportStatus);
-                    setPage(1);
-                  }}
-                >
-                  <option value="all">All Active Statuses</option>
-                  <option value="open">Open</option>
-                  <option value="under_review">Under Review</option>
-                  <option value="matched_pending_verification">
-                    Pending Verification
-                  </option>
-                </SelectInput>
-              </FormField>
-
-              <FormField id="filter-date-from" label="From Date">
-                <TextInput
-                  id="filter-date-from"
-                  type="date"
-                  value={dateFrom}
-                  onChange={(e) => {
-                    setDateFrom(e.target.value);
-                    setPage(1);
-                  }}
-                />
-              </FormField>
-
-              <FormField id="filter-date-to" label="To Date">
-                <TextInput
-                  id="filter-date-to"
-                  type="date"
-                  value={dateTo}
-                  onChange={(e) => {
-                    setDateTo(e.target.value);
-                    setPage(1);
-                  }}
-                />
-              </FormField>
-            </div>
-
-            {/* Distance & Manual Location Controls */}
-            <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 lg:flex-row lg:items-end lg:justify-between">
-              <div className="grid flex-1 gap-3 sm:grid-cols-3">
-                <FormField id="distance-area-search" label="Distance Center Area">
-                  <div className="flex gap-1.5">
-                    <TextInput
-                      id="distance-area-search"
-                      placeholder="City, station, or campus..."
-                      value={areaSearch}
-                      onChange={(e) => setAreaSearch(e.target.value)}
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={!areaSearch.trim()}
-                      onClick={() => void handleManualAreaLookup()}
-                    >
-                      Set
-                    </Button>
-                  </div>
-                </FormField>
-
-                <FormField id="distance-radius" label="Max Distance">
-                  <SelectInput
-                    id="distance-radius"
-                    value={maxDistanceKm}
-                    disabled={!referencePoint}
-                    onChange={(e) => {
-                      setMaxDistanceKm(e.target.value);
-                      setPage(1);
-                    }}
-                  >
-                    <option value="">Any Distance</option>
-                    <option value="5">Within 5 km</option>
-                    <option value="10">Within 10 km</option>
-                    <option value="25">Within 25 km</option>
-                    <option value="50">Within 50 km</option>
-                  </SelectInput>
-                </FormField>
-
-                <div className="flex flex-wrap items-end gap-2">
-                  <Button
-                    type="button"
-                    variant={selectingMapRef ? 'primary' : 'outline'}
-                    size="sm"
-                    leftIcon={<MapPin className="h-3.5 w-3.5" />}
-                    onClick={() => {
-                      setViewMode('map');
-                      setSelectingMapRef((prev) => !prev);
-                    }}
-                  >
-                    {selectingMapRef ? 'Click Map...' : 'Pick on Map'}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    leftIcon={<Navigation className="h-3.5 w-3.5" />}
-                    onClick={handleAskUserGeolocation}
-                  >
-                    Use My Location
-                  </Button>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {isAuthenticated && (
-                  <Button
-                    type="button"
-                    variant={savedOnly ? 'violet' : 'outline'}
-                    size="sm"
-                    leftIcon={<Bookmark className="h-3.5 w-3.5" />}
-                    onClick={() => setSavedOnly((prev) => !prev)}
-                  >
-                    Saved ({savedKeys.size})
-                  </Button>
-                )}
-                {hasActiveFilters && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
-                    onClick={handleClearFilters}
-                  >
-                    Clear Filters
-                  </Button>
-                )}
-              </div>
-            </div>
-
-            {referencePoint && (
-              <p className="text-xs font-medium text-blue-700">
-                Distance center active: {referencePoint.label} ({referencePoint.lat},{' '}
-                {referencePoint.lng})
-              </p>
-            )}
-            {geoStatus && <p className="text-xs text-slate-600">{geoStatus}</p>}
-          </div>
-        )}
-      </Card>
+      <DiscoveryFilterBar
+        reportType={reportType}
+        onReportTypeChange={(tab) => {
+          setReportType(tab);
+          setPage(1);
+        }}
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
+        searchInput={searchInput}
+        onSearchInputChange={setSearchInput}
+        onVoiceSearch={handleVoiceSearch}
+        listeningVoice={listeningVoice}
+        onAiSmartSearch={() => void handleAiSmartSearch()}
+        aiSearching={aiSearching}
+        aiSearchNote={aiSearchNote}
+        onDismissAiNote={() => setAiSearchNote(null)}
+        sort={sort}
+        onSortChange={(next) => {
+          setSort(next);
+          setPage(1);
+        }}
+        filtersOpen={filtersOpen}
+        onToggleFilters={() => setFiltersOpen((prev) => !prev)}
+        category={category}
+        onCategoryChange={(next) => {
+          setCategory(next);
+          setPage(1);
+        }}
+        locationFilter={locationFilter}
+        onLocationFilterChange={setLocationFilter}
+        statusFilter={statusFilter}
+        onStatusFilterChange={(next) => {
+          setStatusFilter(next);
+          setPage(1);
+        }}
+        dateFrom={dateFrom}
+        onDateFromChange={(next) => {
+          setDateFrom(next);
+          setPage(1);
+        }}
+        dateTo={dateTo}
+        onDateToChange={(next) => {
+          setDateTo(next);
+          setPage(1);
+        }}
+        areaSearch={areaSearch}
+        onAreaSearchChange={setAreaSearch}
+        onManualAreaLookup={() => void handleManualAreaLookup()}
+        maxDistanceKm={maxDistanceKm}
+        onMaxDistanceKmChange={(next) => {
+          setMaxDistanceKm(next);
+          setPage(1);
+        }}
+        referencePoint={referencePoint}
+        selectingMapRef={selectingMapRef}
+        onToggleMapSelect={() => {
+          setViewMode('map');
+          setSelectingMapRef((prev) => !prev);
+        }}
+        onAskGeolocation={handleAskUserGeolocation}
+        geoStatus={geoStatus}
+        isAuthenticated={isAuthenticated}
+        savedOnly={savedOnly}
+        savedCount={savedKeys.size}
+        onToggleSavedOnly={() => setSavedOnly((prev) => !prev)}
+        hasActiveFilters={hasActiveFilters}
+        onClearFilters={handleClearFilters}
+      />
 
       {bookmarkError && (
         <div
@@ -973,187 +660,31 @@ export function DiscoveryCatalog({
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {displayedItems.map((item) => {
             const key = `${item.report_type}:${item.id}`;
-            const isSaved = savedKeys.has(key);
-
             return (
-              <Card
+              <DiscoveryItemCard
                 key={key}
-                hoverable
-                padding="none"
-                className="flex h-full flex-col overflow-hidden"
-              >
-                <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
-                  <img
-                    src={item.main_image_url || '/samples/placeholder-item.svg'}
-                    alt={item.item_name}
-                    className="h-full w-full object-cover"
-                  />
-                  <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
-                    <Badge
-                      variant={item.report_type === 'lost' ? 'rose' : 'emerald'}
-                      dot
-                    >
-                      {getReportTypeLabel(item.report_type)}
-                    </Badge>
-                    <Badge variant="navy" className="font-mono">
-                      {item.case_id}
-                    </Badge>
-                  </div>
-
-                  {isAuthenticated && (
-                    <button
-                      type="button"
-                      aria-label={isSaved ? 'Remove bookmark' : 'Bookmark report'}
-                      onClick={() => void handleToggleBookmark(item)}
-                      className={cn(
-                        'absolute top-3 right-3 rounded-lg p-2 shadow-sm transition-colors cursor-pointer',
-                        isSaved
-                          ? 'bg-violet-600 text-white'
-                          : 'bg-white/90 text-slate-600 hover:bg-white'
-                      )}
-                    >
-                      <Bookmark
-                        className="h-4 w-4"
-                        fill={isSaved ? 'currentColor' : 'none'}
-                      />
-                    </button>
-                  )}
-                </div>
-
-                <div className="flex flex-1 flex-col p-5">
-                  <div className="mb-2 flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">
-                      <Tag className="h-3.5 w-3.5 text-slate-400" />
-                      {item.category}
-                      {item.brand ? ` • ${item.brand}` : ''}
-                    </span>
-                    <Badge variant={STATUS_BADGE_MAP[item.status]}>
-                      {getStatusLabel(item.status)}
-                    </Badge>
-                  </div>
-
-                  <h2 className="line-clamp-1 text-base font-semibold text-slate-900">
-                    {item.item_name}
-                  </h2>
-                  <p className="mt-1.5 line-clamp-2 flex-1 text-sm text-slate-600">
-                    {item.description}
-                  </p>
-
-                  <div className="mt-4 space-y-1.5 border-t border-slate-100 pt-3.5 text-xs text-slate-600">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 truncate">
-                        <MapPin className="h-3.5 w-3.5 shrink-0 text-blue-600" />
-                        <span className="truncate">{item.location_summary}</span>
-                      </span>
-                      {item.distance_km !== null && (
-                        <span className="shrink-0 font-semibold text-blue-600">
-                          {item.distance_km} km
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center justify-between gap-2 text-slate-500">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Calendar className="h-3.5 w-3.5" />
-                        {formatDisplayDate(item.event_date)}
-                      </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <Clock className="h-3.5 w-3.5" />
-                        {item.approximate_time}
-                      </span>
-                    </div>
-                  </div>
-
-                  <Link
-                    to={`/items/${item.report_type}/${item.id}`}
-                    className={buttonClassNames({
-                      variant: 'outline',
-                      size: 'sm',
-                      fullWidth: true,
-                      className: 'mt-4',
-                    })}
-                  >
-                    View Item Details
-                  </Link>
-                </div>
-              </Card>
+                item={item}
+                mode="grid"
+                isAuthenticated={isAuthenticated}
+                isSaved={savedKeys.has(key)}
+                onToggleBookmark={(target) => void handleToggleBookmark(target)}
+              />
             );
           })}
         </div>
       ) : (
-        /* List View */
         <div className="space-y-4">
           {displayedItems.map((item) => {
             const key = `${item.report_type}:${item.id}`;
-            const isSaved = savedKeys.has(key);
-
             return (
-              <Card key={key} padding="sm" hoverable>
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-start gap-4 min-w-0">
-                    <img
-                      src={item.main_image_url || '/samples/placeholder-item.svg'}
-                      alt={item.item_name}
-                      className="h-24 w-32 shrink-0 rounded-xl border border-slate-200 object-cover bg-slate-100"
-                    />
-                    <div className="min-w-0 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge
-                          variant={item.report_type === 'lost' ? 'rose' : 'emerald'}
-                          dot
-                        >
-                          {getReportTypeLabel(item.report_type)}
-                        </Badge>
-                        <Badge variant="navy" className="font-mono">
-                          {item.case_id}
-                        </Badge>
-                        <Badge variant={STATUS_BADGE_MAP[item.status]}>
-                          {getStatusLabel(item.status)}
-                        </Badge>
-                      </div>
-                      <h2 className="truncate text-base font-semibold text-slate-900">
-                        {item.item_name}
-                      </h2>
-                      <p className="line-clamp-1 text-sm text-slate-600">
-                        {item.description}
-                      </p>
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-                        <span className="inline-flex items-center gap-1">
-                          <MapPin className="h-3.5 w-3.5 text-blue-600" />
-                          {item.location_summary}
-                          {item.distance_km !== null ? ` (${item.distance_km} km)` : ''}
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <Calendar className="h-3.5 w-3.5" />
-                          {formatDisplayDate(item.event_date)}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    {isAuthenticated && (
-                      <Button
-                        type="button"
-                        variant={isSaved ? 'violet' : 'outline'}
-                        size="sm"
-                        aria-label={isSaved ? 'Remove bookmark' : 'Bookmark report'}
-                        onClick={() => void handleToggleBookmark(item)}
-                      >
-                        <Bookmark
-                          className="h-4 w-4"
-                          fill={isSaved ? 'currentColor' : 'none'}
-                        />
-                      </Button>
-                    )}
-                    <Link
-                      to={`/items/${item.report_type}/${item.id}`}
-                      className={buttonClassNames({ variant: 'primary', size: 'sm' })}
-                    >
-                      View Details
-                    </Link>
-                  </div>
-                </div>
-              </Card>
+              <DiscoveryItemCard
+                key={key}
+                item={item}
+                mode="list"
+                isAuthenticated={isAuthenticated}
+                isSaved={savedKeys.has(key)}
+                onToggleBookmark={(target) => void handleToggleBookmark(target)}
+              />
             );
           })}
         </div>

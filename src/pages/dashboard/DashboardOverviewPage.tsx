@@ -11,7 +11,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { Badge, type BadgeVariant } from '../../components/ui/Badge';
+import { Badge } from '../../components/ui/Badge';
 import { buttonClassNames } from '../../components/ui/Button';
 import { Card, CardDescription, CardHeader, CardTitle } from '../../components/ui/Card';
 import { getUserAIAnalyses } from '../../services/aiAnalysisService';
@@ -19,16 +19,13 @@ import {
   getUserFoundReports,
   getUserLostReports,
 } from '../../services/reportService';
-import type { LiveReport, LiveReportStatus, ReportAIAnalysis } from '../../types';
-import { formatDisplayDate, getReportTypeLabel, getStatusLabel } from '../../utils/formatters';
-
-const STATUS_BADGE_MAP: Record<LiveReportStatus, BadgeVariant> = {
-  open: 'blue',
-  under_review: 'amber',
-  matched_pending_verification: 'violet',
-  recovered: 'emerald',
-  closed: 'neutral',
-};
+import type { LiveReport, ReportAIAnalysis } from '../../types';
+import {
+  formatDisplayDate,
+  getReportTypeLabel,
+  getStatusBadgeVariant,
+  getStatusLabel,
+} from '../../utils/formatters';
 
 export function DashboardOverviewPage() {
   const [reports, setReports] = useState<LiveReport[]>([]);
@@ -299,7 +296,7 @@ export function DashboardOverviewPage() {
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
-                    <Badge variant={STATUS_BADGE_MAP[report.status]} dot>
+                    <Badge variant={getStatusBadgeVariant(report.status)} dot>
                       {getStatusLabel(report.status)}
                     </Badge>
                     <Link

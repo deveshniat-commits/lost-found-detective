@@ -9,6 +9,7 @@ import {
   MAX_IMAGE_REQUEST_BYTES,
   normalizeCanonicalCategory,
   readBoundedJsonBody,
+  sanitizePromptText,
   SlidingWindowRateLimiter,
 } from './_shared';
 import type { PagesFunctionEnv } from './analyze-report';
@@ -134,10 +135,10 @@ export async function handleGeminiDetectiveRequest(params: {
 
   const body = bodyResult.body;
   const reportType = body.report_type === 'found' ? 'found' : 'lost';
-  const itemName = typeof body.item_name === 'string' ? body.item_name.trim() : '';
-  const category = typeof body.category === 'string' ? body.category.trim() : '';
-  const location = typeof body.location === 'string' ? body.location.trim() : '';
-  const description = typeof body.description === 'string' ? body.description.trim() : '';
+  const itemName = sanitizePromptText(body.item_name, 120);
+  const category = sanitizePromptText(body.category, 60);
+  const location = sanitizePromptText(body.location, 120);
+  const description = sanitizePromptText(body.description, 500);
   const imageBase64 = typeof body.image_base64 === 'string' ? body.image_base64.trim() : '';
   const imageMime =
     typeof body.image_mime_type === 'string' ? body.image_mime_type.trim() : '';
