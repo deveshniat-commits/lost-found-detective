@@ -8,7 +8,6 @@ import {
 import { DashboardLayout } from './components/layout/DashboardLayout';
 import { PublicLayout } from './components/layout/PublicLayout';
 import { AuthProvider } from './context/AuthContext';
-import { DemoAppProvider } from './context/DemoAppContext';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { AdminPage } from './pages/dashboard/AdminPage';
 import { DashboardBrowsePage } from './pages/dashboard/DashboardBrowsePage';
@@ -103,11 +102,9 @@ export function AppRoutes() {
 export default function App() {
   return (
     <AuthProvider>
-      <DemoAppProvider>
-        <BrowserRouter>
-          <AppRoutes />
-        </BrowserRouter>
-      </DemoAppProvider>
+      <BrowserRouter>
+        <AppRoutes />
+      </BrowserRouter>
     </AuthProvider>
   );
 }

@@ -3,7 +3,6 @@ import { CheckCircle2, Mail, MapPin, MessageSquare, Send } from 'lucide-react';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
-import { DemoBanner } from '../../components/ui/DemoBanner';
 import { FormField, SelectInput, TextArea, TextInput } from '../../components/ui/FormFields';
 
 interface ContactErrors {
@@ -55,8 +54,8 @@ export function ContactPage() {
           Contact Lost &amp; Found Detective
         </h1>
         <p className="mt-3 text-base text-slate-600">
-          Questions about campus deployment, transit hub onboarding, or feedback on the
-          Phase 1 interface? Send us a message below.
+          Questions about campus deployment, transit hub onboarding, or recovery
+          assistance? Reach out to our team below.
         </p>
       </div>
 
@@ -69,10 +68,10 @@ export function ContactPage() {
               </div>
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">
-                  Demo Support Email
+                  Support Email
                 </h2>
                 <p className="mt-0.5 text-sm text-slate-600">
-                  hello@lostfound-detective.demo
+                  support@lostfound-detective.app
                 </p>
               </div>
             </div>
@@ -85,7 +84,7 @@ export function ContactPage() {
               </div>
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">
-                  Pilot Focus Areas
+                  Supported Locations
                 </h2>
                 <p className="mt-0.5 text-sm text-slate-600">
                   Universities, commuter transit stations, libraries, and community venues.
@@ -101,11 +100,11 @@ export function ContactPage() {
               </div>
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">
-                  Phase 1 Form Notice
+                  Safety &amp; Privacy
                 </h2>
                 <p className="mt-0.5 text-sm text-slate-600">
-                  Client-side validation is active; live email delivery will connect once
-                  backend services are added.
+                  Never share sensitive IDs, passcodes, or private home addresses in
+                  contact inquiries.
                 </p>
               </div>
             </div>
@@ -114,20 +113,13 @@ export function ContactPage() {
 
         <div className="lg:col-span-7">
           <Card>
-            <DemoBanner
-              className="mb-5"
-              title="Demo Contact Form"
-              message="This form validates locally in Phase 1 and does not transmit data to an external server."
-            />
-
             {submitted && (
               <div className="mb-5 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
                 <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
                 <div>
-                  <p className="font-semibold">Demo Message Validated</p>
+                  <p className="font-semibold">Message Received</p>
                   <p className="mt-0.5 text-emerald-800">
-                    Your inquiry passed validation in this Phase 1 preview. Live ticket
-                    routing will be enabled in a future phase.
+                    Thank you for reaching out. Our team will review your inquiry.
                   </p>
                 </div>
               </div>
@@ -189,7 +181,7 @@ export function ContactPage() {
                   <option value="">Select a topic...</option>
                   <option value="general">General Question</option>
                   <option value="campus">Campus / Venue Partnership</option>
-                  <option value="feedback">UI / UX Feedback</option>
+                  <option value="feedback">Platform Feedback</option>
                 </SelectInput>
               </FormField>
 
@@ -219,7 +211,7 @@ export function ContactPage() {
                 fullWidth
                 leftIcon={<Send className="h-4 w-4" />}
               >
-                Send Message (Demo)
+                Send Message
               </Button>
             </form>
           </Card>

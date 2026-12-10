@@ -121,7 +121,6 @@ vi.mock('../lib/supabase', () => ({
 
 import { AppRoutes } from '../App';
 import { AuthProvider } from '../context/AuthContext';
-import { DemoAppProvider } from '../context/DemoAppContext';
 import {
   createLostReport,
   getPublicListings,
@@ -140,11 +139,9 @@ vi.spyOn(globalThis, 'fetch').mockResolvedValue(
 function renderAt(route: string) {
   return render(
     <AuthProvider>
-      <DemoAppProvider>
-        <MemoryRouter initialEntries={[route]}>
-          <AppRoutes />
-        </MemoryRouter>
-      </DemoAppProvider>
+      <MemoryRouter initialEntries={[route]}>
+        <AppRoutes />
+      </MemoryRouter>
     </AuthProvider>
   );
 }

@@ -200,7 +200,7 @@ export function PublicLayout() {
                 with lost belongings through clear reporting and upcoming AI-assisted matching.
               </p>
               <div className="mt-4 inline-flex items-center rounded-full border border-blue-400/30 bg-blue-500/10 px-3 py-1 text-xs font-medium text-blue-200">
-                Supabase Authentication &amp; Profiles Active (Phase 2)
+                AI-Powered Lost &amp; Found Recovery
               </div>
             </div>
 
@@ -221,7 +221,7 @@ export function PublicLayout() {
                 </li>
                 <li>
                   <Link to="/browse" className="hover:text-white transition-colors">
-                    Browse Sample Items
+                    Browse Items
                   </Link>
                 </li>
                 <li>

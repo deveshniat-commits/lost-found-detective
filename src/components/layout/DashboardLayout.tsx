@@ -16,13 +16,11 @@ import {
 } from 'lucide-react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { useDemoApp } from '../../context/DemoAppContext';
 import { cn } from '../../utils/cn';
 import { Badge } from '../ui/Badge';
 import { Logo } from '../ui/Logo';
 
 export function DashboardLayout() {
-  const { unreadCount } = useDemoApp();
   const { user, profile, isAdmin, signOut } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const navigate = useNavigate();
@@ -55,7 +53,6 @@ export function DashboardLayout() {
       to: '/dashboard/notifications',
       label: 'Notifications',
       icon: Bell,
-      badgeCount: unreadCount,
     },
     { to: '/dashboard/settings', label: 'Profile Settings', icon: Settings },
     ...(isAdmin
@@ -89,29 +86,15 @@ export function DashboardLayout() {
             }
           >
             {({ isActive }) => (
-              <>
-                <span className="flex items-center gap-3">
-                  <Icon
-                    className={cn(
-                      'h-4.5 w-4.5',
-                      isActive ? 'text-white' : 'text-slate-500'
-                    )}
-                  />
-                  <span>{item.label}</span>
-                </span>
-                {typeof item.badgeCount === 'number' && item.badgeCount > 0 && (
-                  <span
-                    className={cn(
-                      'rounded-full px-2 py-0.5 text-xs font-semibold',
-                      isActive
-                        ? 'bg-white/20 text-white'
-                        : 'bg-blue-100 text-blue-700'
-                    )}
-                  >
-                    {item.badgeCount}
-                  </span>
-                )}
-              </>
+              <span className="flex items-center gap-3">
+                <Icon
+                  className={cn(
+                    'h-4.5 w-4.5',
+                    isActive ? 'text-white' : 'text-slate-500'
+                  )}
+                />
+                <span>{item.label}</span>
+              </span>
             )}
           </NavLink>
         );
@@ -238,11 +221,6 @@ export function DashboardLayout() {
               aria-label="View notifications"
             >
               <Bell className="h-4.5 w-4.5" />
-              {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-4.5 min-w-[18px] items-center justify-center rounded-full bg-violet-600 px-1 text-[10px] font-bold text-white">
-                  {unreadCount}
-                </span>
-              )}
             </Link>
 
             <Link

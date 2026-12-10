@@ -81,7 +81,6 @@ vi.mock('../lib/supabase', () => ({
 
 import { AppRoutes } from '../App';
 import { AuthProvider } from '../context/AuthContext';
-import { DemoAppProvider } from '../context/DemoAppContext';
 import { updateOwnProfile } from '../services/profileService';
 import type { UpdateProfileInput } from '../types';
 
@@ -90,11 +89,9 @@ vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
 function renderApp(initialRoute: string) {
   return render(
     <AuthProvider>
-      <DemoAppProvider>
-        <MemoryRouter initialEntries={[initialRoute]}>
-          <AppRoutes />
-        </MemoryRouter>
-      </DemoAppProvider>
+      <MemoryRouter initialEntries={[initialRoute]}>
+        <AppRoutes />
+      </MemoryRouter>
     </AuthProvider>
   );
 }

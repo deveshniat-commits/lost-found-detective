@@ -58,18 +58,15 @@ vi.mock('../lib/supabase', () => ({
 
 import { AppRoutes } from '../App';
 import { AuthProvider } from '../context/AuthContext';
-import { DemoAppProvider } from '../context/DemoAppContext';
 
 vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
 
 function renderAtRoute(initialRoute: string) {
   return render(
     <AuthProvider>
-      <DemoAppProvider>
-        <MemoryRouter initialEntries={[initialRoute]}>
-          <AppRoutes />
-        </MemoryRouter>
-      </DemoAppProvider>
+      <MemoryRouter initialEntries={[initialRoute]}>
+        <AppRoutes />
+      </MemoryRouter>
     </AuthProvider>
   );
 }
@@ -118,7 +115,7 @@ describe('Lost & Found Detective — Phase 1-3 Routing & Smoke Regression', () =
     expect(
       screen.getAllByRole('link', { name: /Report Found Item/i }).length
     ).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/Recently Reported Sample Items/i)).toBeInTheDocument();
+    expect(screen.getByText(/Recently Reported Items/i)).toBeInTheDocument();
     expect(screen.getByText(/Why AI-Powered Matching Changes Recovery/i)).toBeInTheDocument();
   });
 

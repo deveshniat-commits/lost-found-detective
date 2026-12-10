@@ -62,7 +62,6 @@ import {
 } from '../../shared/matchingEngine';
 import { AppRoutes } from '../App';
 import { AuthProvider } from '../context/AuthContext';
-import { DemoAppProvider } from '../context/DemoAppContext';
 
 vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
 
@@ -408,11 +407,9 @@ describe('Phase 6 — Agentic AI Matching Workflow & Weighted Scoring', () => {
 
     render(
       <AuthProvider>
-        <DemoAppProvider>
-          <MemoryRouter initialEntries={['/dashboard/matches']}>
-            <AppRoutes />
-          </MemoryRouter>
-        </DemoAppProvider>
+        <MemoryRouter initialEntries={['/dashboard/matches']}>
+          <AppRoutes />
+        </MemoryRouter>
       </AuthProvider>
     );
 
