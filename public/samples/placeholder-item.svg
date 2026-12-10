@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="640" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#E2E8F0"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="400" fill="url(#bg)"/>
+  <rect x="220" y="114" width="200" height="156" rx="24" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="4"/>
+  <circle cx="320" cy="184" r="34" fill="#EFF6FF" stroke="#2563EB" stroke-width="4"/>
+  <path d="M306 184L316 194L336 174" stroke="#2563EB" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="320" y="330" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="16" font-weight="600" fill="#475569">No Photo Attached — Local Demo Listing</text>
+</svg>

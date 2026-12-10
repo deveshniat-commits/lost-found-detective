@@ -1,0 +1,6 @@
+name = "lost-found-detective"
+compatibility_date = "2025-12-01"
+pages_build_output_dir = "dist"
+
+[vars]
+GEMINI_MODEL = "gemini-2.5-flash"

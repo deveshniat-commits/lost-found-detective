@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="640" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F5F3FF"/>
+      <stop offset="100%" stop-color="#EFF6FF"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="400" fill="url(#bg)"/>
+  <path d="M276 112C276 92 296 80 320 80C344 80 364 92 364 112" stroke="#0F172A" stroke-width="12" stroke-linecap="round"/>
+  <rect x="218" y="110" width="204" height="192" rx="38" fill="#0B1437" stroke="#1E293B" stroke-width="4"/>
+  <rect x="244" y="196" width="152" height="84" rx="18" fill="#1E293B" stroke="#334155" stroke-width="3"/>
+  <path d="M254 214H386" stroke="#60A5FA" stroke-width="4" stroke-linecap="round"/>
+  <rect x="296" y="144" width="48" height="22" rx="6" fill="#7C3AED"/>
+  <text x="320" y="346" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="16" font-weight="600" fill="#334155">Sample Illustration — Navy Commuter Backpack</text>
+</svg>
