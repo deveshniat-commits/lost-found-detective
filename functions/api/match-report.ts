@@ -1,4 +1,4 @@
-import { DEFAULT_GEMINI_MODEL, type StructuredItemAnalysis } from '../../shared/geminiAnalyzer';
+import { type StructuredItemAnalysis } from '../../shared/geminiAnalyzer';
 import {
   comparePairWithGemini,
   computeWeightedMatchScore,
@@ -7,41 +7,17 @@ import {
   type MatchAIReasoning,
   type MatchCandidateRecord,
 } from '../../shared/matchingEngine';
+import {
+  authenticateReportApiRequest,
+  jsonResponse,
+  SlidingWindowRateLimiter,
+} from './_shared';
 import type { PagesFunctionEnv } from './analyze-report';
 
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-const RATE_WINDOW_MS = 60_000;
-const RATE_MAX = 15;
-const matchRateLog = new Map<string, number[]>();
+const matchRateLimiter = new SlidingWindowRateLimiter(60_000, 15);
 
 export function resetMatchRateLimiterForTests() {
-  matchRateLog.clear();
-}
-
-function checkRateLimit(userId: string): boolean {
-  const now = Date.now();
-  const windowStart = now - RATE_WINDOW_MS;
-  const recent = (matchRateLog.get(userId) || []).filter((ts) => ts > windowStart);
-  if (recent.length >= RATE_MAX) {
-    matchRateLog.set(userId, recent);
-    return false;
-  }
-  recent.push(now);
-  matchRateLog.set(userId, recent);
-  return true;
-}
-
-function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<string, string>) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      'Content-Type': 'application/json',
-      'Cache-Control': 'no-store',
-      ...extraHeaders,
-    },
-  });
+  matchRateLimiter.reset();
 }
 
 export async function runMatchingOrchestration(params: {
@@ -250,54 +226,58 @@ export async function runMatchingOrchestration(params: {
     };
   }
 
-  // 5. Gemini structured comparison + deterministic final weighted scoring
-  const candidatesToSave: Array<Record<string, unknown>> = [];
+  // 5. Parallel Gemini structured comparison + deterministic final weighted scoring
+  const evaluatedPairs = await Promise.all(
+    preScored.map(async ({ candidate }) => {
+      const lost = reportType === 'lost' ? sourceRecord : candidate;
+      const found = reportType === 'found' ? sourceRecord : candidate;
 
-  for (const { candidate } of preScored) {
-    const lost = reportType === 'lost' ? sourceRecord : candidate;
-    const found = reportType === 'found' ? sourceRecord : candidate;
+      let reasoning: MatchAIReasoning;
+      try {
+        reasoning = await comparePairWithGemini({
+          apiKey: geminiApiKey,
+          model: geminiModel,
+          lostReport: lost,
+          foundReport: found,
+          fetchImpl,
+        });
+      } catch {
+        reasoning = {
+          visual_attribute_alignment: null,
+          summary:
+            'Deterministic score computed; Gemini pair reasoning was temporarily unavailable.',
+          matching_evidence: [],
+          discrepancies: [],
+          missing_or_unknown: ['AI reasoning temporarily unavailable'],
+          suggested_verification_questions: [],
+        };
+      }
 
-    let reasoning: MatchAIReasoning;
-    try {
-      reasoning = await comparePairWithGemini({
-        apiKey: geminiApiKey,
-        model: geminiModel,
+      const finalResult = computeWeightedMatchScore({
         lostReport: lost,
         foundReport: found,
-        fetchImpl,
+        geminiVisualAlignment: reasoning.visual_attribute_alignment,
+        weights: DEFAULT_MATCH_WEIGHTS,
+        thresholds: DEFAULT_MATCH_THRESHOLDS,
       });
-    } catch {
-      reasoning = {
-        visual_attribute_alignment: null,
-        summary:
-          'Deterministic score computed; Gemini pair reasoning was temporarily unavailable.',
-        matching_evidence: [],
-        discrepancies: [],
-        missing_or_unknown: ['AI reasoning temporarily unavailable'],
-        suggested_verification_questions: [],
+
+      if (!finalResult.confidenceTier) {
+        return null;
+      }
+
+      return {
+        candidate_id: candidate.id,
+        total_score: finalResult.totalScore,
+        confidence_tier: finalResult.confidenceTier,
+        score_breakdown: finalResult.breakdown,
+        ai_reasoning: reasoning,
       };
-    }
+    })
+  );
 
-    const finalResult = computeWeightedMatchScore({
-      lostReport: lost,
-      foundReport: found,
-      geminiVisualAlignment: reasoning.visual_attribute_alignment,
-      weights: DEFAULT_MATCH_WEIGHTS,
-      thresholds: DEFAULT_MATCH_THRESHOLDS,
-    });
-
-    if (!finalResult.confidenceTier) {
-      continue;
-    }
-
-    candidatesToSave.push({
-      candidate_id: candidate.id,
-      total_score: finalResult.totalScore,
-      confidence_tier: finalResult.confidenceTier,
-      score_breakdown: finalResult.breakdown,
-      ai_reasoning: reasoning,
-    });
-  }
+  const candidatesToSave = evaluatedPairs.filter(
+    (entry): entry is NonNullable<typeof entry> => entry !== null
+  );
 
   if (candidatesToSave.length === 0) {
     return {
@@ -348,93 +328,37 @@ export async function handleMatchReportRequest(params: {
 }): Promise<Response> {
   const { request, env, fetchImpl = fetch } = params;
 
-  if (request.method === 'OPTIONS') {
-    return new Response(null, { status: 204 });
-  }
-
-  if (request.method !== 'POST') {
-    return jsonResponse({ error: 'Method not allowed. Use POST.' }, 405);
-  }
-
-  const geminiApiKey = env.GEMINI_API_KEY?.trim() || '';
-  const geminiModel = env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
-  const supabaseUrl = (env.SUPABASE_URL || env.VITE_SUPABASE_URL || '').trim();
-  const supabaseKey = (
-    env.SUPABASE_PUBLISHABLE_KEY ||
-    env.VITE_SUPABASE_PUBLISHABLE_KEY ||
-    ''
-  ).trim();
-
-  if (!geminiApiKey || !supabaseUrl || !supabaseKey) {
-    return jsonResponse(
-      { error: 'Server matching endpoint is missing required configuration.' },
-      503
-    );
-  }
-
-  const authHeader = request.headers.get('Authorization') || '';
-  const bearerToken = authHeader.startsWith('Bearer ')
-    ? authHeader.slice(7).trim()
-    : '';
-  if (!bearerToken) {
-    return jsonResponse({ error: 'Unauthorized: missing Bearer token.' }, 401);
-  }
-
-  let body: { report_id?: unknown; report_type?: unknown };
-  try {
-    body = (await request.json()) as {
-      report_id?: unknown;
-      report_type?: unknown;
-    };
-  } catch {
-    return jsonResponse({ error: 'Invalid JSON request body.' }, 400);
-  }
-
-  const reportId = typeof body.report_id === 'string' ? body.report_id.trim() : '';
-  const reportType =
-    body.report_type === 'lost' || body.report_type === 'found'
-      ? body.report_type
-      : null;
-
-  if (!UUID_REGEX.test(reportId) || !reportType) {
-    return jsonResponse(
-      {
-        error:
-          'Invalid request: valid UUID "report_id" and "report_type" ("lost" | "found") are required.',
-      },
-      400
-    );
-  }
-
-  const userRes = await fetchImpl(`${supabaseUrl}/auth/v1/user`, {
-    headers: {
-      apikey: supabaseKey,
-      Authorization: `Bearer ${bearerToken}`,
-    },
+  const auth = await authenticateReportApiRequest({
+    request,
+    env,
+    rateLimiter: matchRateLimiter,
+    rateLimitMessage:
+      'Rate limit exceeded. Please wait before running matching again.',
+    missingConfigMessage:
+      'Server matching endpoint is missing required configuration.',
+    fetchImpl,
   });
 
-  if (!userRes.ok) {
-    return jsonResponse({ error: 'Unauthorized: invalid or expired session.' }, 401);
+  if (!auth.ok) {
+    return auth.response;
   }
 
-  const authUser = (await userRes.json()) as { id?: string };
-  if (!authUser.id) {
-    return jsonResponse({ error: 'Unauthorized: user identity missing.' }, 401);
-  }
-
-  if (!checkRateLimit(authUser.id)) {
-    return jsonResponse(
-      { error: 'Rate limit exceeded. Please wait before running matching again.' },
-      429,
-      { 'Retry-After': '60' }
-    );
-  }
+  const {
+    geminiApiKey,
+    geminiModel,
+    supabaseUrl,
+    supabaseKey,
+    bearerToken,
+    userId,
+    reportId,
+    reportType,
+  } = auth.ctx;
 
   const outcome = await runMatchingOrchestration({
     supabaseUrl,
     supabaseKey,
     bearerToken,
-    userId: authUser.id,
+    userId,
     reportType,
     reportId,
     geminiApiKey,

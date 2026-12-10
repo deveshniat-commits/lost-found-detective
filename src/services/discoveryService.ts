@@ -10,7 +10,10 @@ import type {
   ReportSighting,
   ReportType,
 } from '../types';
-import { getSignedReportImageUrl } from './storageService';
+import {
+  getSignedReportImageUrl,
+  getSignedReportImageUrls,
+} from './storageService';
 
 function isMissingPhase4Function(error: { code?: string; message?: string } | null): boolean {
   if (!error) return false;
@@ -109,16 +112,16 @@ export async function searchPublicReports(
   const rows = Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
   const totalCount = rows.length > 0 ? Number(rows[0].total_count ?? rows.length) : 0;
 
-  const items = await Promise.all(
-    rows.map(async (row) => {
-      const mapped = mapDiscoveryRow(row);
-      const signedUrl = await getSignedReportImageUrl(mapped.main_image_path);
-      return {
-        ...mapped,
-        main_image_url: signedUrl,
-      };
-    })
+  const mappedRows = rows.map(mapDiscoveryRow);
+  const signedUrlMap = await getSignedReportImageUrls(
+    mappedRows.map((item) => item.main_image_path)
   );
+  const items = mappedRows.map((item) => ({
+    ...item,
+    main_image_url: item.main_image_path
+      ? signedUrlMap[item.main_image_path] ?? null
+      : null,
+  }));
 
   return {
     items,

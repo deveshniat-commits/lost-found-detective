@@ -138,19 +138,109 @@ export async function uploadReportImage(params: {
   return { path: objectPath };
 }
 
+const SIGNED_URL_EXPIRES_SECONDS = 3600;
+const SIGNED_URL_CACHE_TTL_MS = 45 * 60 * 1000;
+const signedUrlCache = new Map<string, { url: string; expiresAt: number }>();
+const inflightSignedUrls = new Map<string, Promise<string | null>>();
+
+function getCachedSignedUrl(path: string): string | null {
+  const cached = signedUrlCache.get(path);
+  if (!cached) return null;
+  if (Date.now() >= cached.expiresAt) {
+    signedUrlCache.delete(path);
+    return null;
+  }
+  return cached.url;
+}
+
+function setCachedSignedUrl(path: string, url: string): void {
+  if (signedUrlCache.size > 300) {
+    const oldestKey = signedUrlCache.keys().next().value;
+    if (oldestKey) signedUrlCache.delete(oldestKey);
+  }
+  signedUrlCache.set(path, {
+    url,
+    expiresAt: Date.now() + SIGNED_URL_CACHE_TTL_MS,
+  });
+}
+
 export async function getSignedReportImageUrl(
   path: string | null | undefined
 ): Promise<string | null> {
   if (!supabase || !path) return null;
-  const { data, error } = await supabase.storage
-    .from(REPORT_IMAGES_BUCKET)
-    .createSignedUrl(path, 3600);
-  if (error || !data?.signedUrl) return null;
-  return data.signedUrl;
+  const cached = getCachedSignedUrl(path);
+  if (cached) return cached;
+
+  const inflight = inflightSignedUrls.get(path);
+  if (inflight) return inflight;
+
+  const request = (async () => {
+    const { data, error } = await supabase.storage
+      .from(REPORT_IMAGES_BUCKET)
+      .createSignedUrl(path, SIGNED_URL_EXPIRES_SECONDS);
+    if (error || !data?.signedUrl) return null;
+    setCachedSignedUrl(path, data.signedUrl);
+    return data.signedUrl;
+  })().finally(() => {
+    inflightSignedUrls.delete(path);
+  });
+
+  inflightSignedUrls.set(path, request);
+  return request;
+}
+
+export async function getSignedReportImageUrls(
+  paths: Array<string | null | undefined>
+): Promise<Record<string, string | null>> {
+  const result: Record<string, string | null> = {};
+  if (!supabase) return result;
+
+  const missing: string[] = [];
+  for (const path of paths) {
+    if (!path) continue;
+    const cached = getCachedSignedUrl(path);
+    if (cached) {
+      result[path] = cached;
+    } else if (!missing.includes(path)) {
+      missing.push(path);
+    }
+  }
+
+  if (missing.length === 0) return result;
+
+  const bucket = supabase.storage.from(REPORT_IMAGES_BUCKET);
+  if (missing.length > 1 && typeof bucket.createSignedUrls === 'function') {
+    const { data, error } = await bucket.createSignedUrls(
+      missing,
+      SIGNED_URL_EXPIRES_SECONDS
+    );
+    if (!error && Array.isArray(data)) {
+      for (const entry of data) {
+        if (entry.path && entry.signedUrl && !entry.error) {
+          setCachedSignedUrl(entry.path, entry.signedUrl);
+          result[entry.path] = entry.signedUrl;
+        }
+      }
+      for (const path of missing) {
+        if (!(path in result)) result[path] = null;
+      }
+      return result;
+    }
+  }
+
+  await Promise.all(
+    missing.map(async (path) => {
+      result[path] = await getSignedReportImageUrl(path);
+    })
+  );
+  return result;
 }
 
 export async function deleteReportImages(paths: string[]): Promise<void> {
   const validPaths = paths.filter((p) => Boolean(p && p.trim()));
   if (!supabase || validPaths.length === 0) return;
+  for (const path of validPaths) {
+    signedUrlCache.delete(path);
+  }
   await supabase.storage.from(REPORT_IMAGES_BUCKET).remove(validPaths);
 }

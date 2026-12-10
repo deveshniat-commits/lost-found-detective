@@ -1,7 +1,9 @@
+import { analyzeItemWithGemini } from '../../shared/geminiAnalyzer';
 import {
-  analyzeItemWithGemini,
-  DEFAULT_GEMINI_MODEL,
-} from '../../shared/geminiAnalyzer';
+  authenticateReportApiRequest,
+  jsonResponse,
+  SlidingWindowRateLimiter,
+} from './_shared';
 import { runMatchingOrchestration } from './match-report';
 
 export interface PagesFunctionEnv {
@@ -13,40 +15,10 @@ export interface PagesFunctionEnv {
   VITE_SUPABASE_PUBLISHABLE_KEY?: string;
 }
 
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-// Sliding-window in-memory rate limit per user ID (10 requests per 60 seconds)
-const RATE_LIMIT_WINDOW_MS = 60_000;
-const RATE_LIMIT_MAX_REQUESTS = 10;
-const userRateLog = new Map<string, number[]>();
+const analyzeRateLimiter = new SlidingWindowRateLimiter(60_000, 10);
 
 export function resetRateLimiterForTests() {
-  userRateLog.clear();
-}
-
-function checkRateLimit(userId: string): boolean {
-  const now = Date.now();
-  const windowStart = now - RATE_LIMIT_WINDOW_MS;
-  const recent = (userRateLog.get(userId) || []).filter((ts) => ts > windowStart);
-  if (recent.length >= RATE_LIMIT_MAX_REQUESTS) {
-    userRateLog.set(userId, recent);
-    return false;
-  }
-  recent.push(now);
-  userRateLog.set(userId, recent);
-  return true;
-}
-
-function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<string, string>) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      'Content-Type': 'application/json',
-      'Cache-Control': 'no-store',
-      ...extraHeaders,
-    },
-  });
+  analyzeRateLimiter.reset();
 }
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
@@ -67,95 +39,38 @@ export async function handleAnalyzeReportRequest(params: {
 }): Promise<Response> {
   const { request, env, fetchImpl = fetch } = params;
 
-  if (request.method === 'OPTIONS') {
-    return new Response(null, { status: 204 });
+  const auth = await authenticateReportApiRequest({
+    request,
+    env,
+    rateLimiter: analyzeRateLimiter,
+    rateLimitMessage:
+      'Rate limit exceeded. Please wait before requesting another analysis.',
+    missingConfigMessage:
+      'Server AI analyzer is missing required environment configuration (GEMINI_API_KEY or Supabase config).',
+    fetchImpl,
+  });
+
+  if (!auth.ok) {
+    return auth.response;
   }
 
-  if (request.method !== 'POST') {
-    return jsonResponse({ error: 'Method not allowed. Use POST.' }, 405);
-  }
-
-  const geminiApiKey = env.GEMINI_API_KEY?.trim() || '';
-  const geminiModel = env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
-  const supabaseUrl = (env.SUPABASE_URL || env.VITE_SUPABASE_URL || '').trim();
-  const supabaseKey = (
-    env.SUPABASE_PUBLISHABLE_KEY ||
-    env.VITE_SUPABASE_PUBLISHABLE_KEY ||
-    ''
-  ).trim();
-
-  if (!geminiApiKey || !supabaseUrl || !supabaseKey) {
-    return jsonResponse(
-      {
-        error:
-          'Server AI analyzer is missing required environment configuration (GEMINI_API_KEY or Supabase config).',
-      },
-      503
-    );
-  }
-
-  const authHeader = request.headers.get('Authorization') || '';
-  const bearerToken = authHeader.startsWith('Bearer ')
-    ? authHeader.slice(7).trim()
-    : '';
-  if (!bearerToken) {
-    return jsonResponse({ error: 'Unauthorized: missing Bearer token.' }, 401);
-  }
-
-  let body: { report_id?: unknown; report_type?: unknown; force_retry?: unknown };
-  try {
-    body = (await request.json()) as {
-      report_id?: unknown;
-      report_type?: unknown;
-      force_retry?: unknown;
-    };
-  } catch {
-    return jsonResponse({ error: 'Invalid JSON request body.' }, 400);
-  }
-
-  const reportId = typeof body.report_id === 'string' ? body.report_id.trim() : '';
-  const reportType = body.report_type === 'lost' || body.report_type === 'found'
-    ? body.report_type
-    : null;
-  const forceRetry = body.force_retry === true;
-
-  if (!UUID_REGEX.test(reportId) || !reportType) {
-    return jsonResponse(
-      { error: 'Invalid request: valid UUID "report_id" and "report_type" ("lost" | "found") are required.' },
-      400
-    );
-  }
+  const {
+    geminiApiKey,
+    geminiModel,
+    supabaseUrl,
+    supabaseKey,
+    bearerToken,
+    userId,
+    reportId,
+    reportType,
+    forceRetry,
+  } = auth.ctx;
 
   const supabaseHeaders = {
     apikey: supabaseKey,
     Authorization: `Bearer ${bearerToken}`,
     'Content-Type': 'application/json',
   };
-
-  // 1. Verify authenticated user token with Supabase Auth
-  const userRes = await fetchImpl(`${supabaseUrl}/auth/v1/user`, {
-    headers: {
-      apikey: supabaseKey,
-      Authorization: `Bearer ${bearerToken}`,
-    },
-  });
-
-  if (!userRes.ok) {
-    return jsonResponse({ error: 'Unauthorized: invalid or expired session.' }, 401);
-  }
-
-  const authUser = (await userRes.json()) as { id?: string };
-  if (!authUser.id) {
-    return jsonResponse({ error: 'Unauthorized: unable to verify user identity.' }, 401);
-  }
-
-  if (!checkRateLimit(authUser.id)) {
-    return jsonResponse(
-      { error: 'Rate limit exceeded. Please wait before requesting another analysis.' },
-      429,
-      { 'Retry-After': '60' }
-    );
-  }
 
   // 2. Fetch report with caller's JWT (RLS enforces ownership)
   const reportTable = reportType === 'lost' ? 'lost_reports' : 'found_reports';
@@ -182,12 +97,12 @@ export async function handleAnalyzeReportRequest(params: {
   }
 
   const report = reportRows[0];
-  if (String(report.user_id) !== authUser.id) {
+  if (String(report.user_id) !== userId) {
     return jsonResponse({ error: 'Forbidden: report ownership mismatch.' }, 403);
   }
 
   const mainImagePath = String(report.main_image_path || '');
-  if (!mainImagePath || !mainImagePath.startsWith(`${authUser.id}/`)) {
+  if (!mainImagePath || !mainImagePath.startsWith(`${userId}/`)) {
     return jsonResponse(
       { error: 'Invalid or unauthorized report image reference.' },
       403
@@ -366,7 +281,7 @@ export async function handleAnalyzeReportRequest(params: {
       supabaseUrl,
       supabaseKey,
       bearerToken,
-      userId: authUser.id,
+      userId,
       reportType,
       reportId,
       geminiApiKey,

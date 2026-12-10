@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect, type ComponentType } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import {
   AdminRoute,
@@ -9,26 +9,87 @@ import { DashboardLayout } from './components/layout/DashboardLayout';
 import { PublicLayout } from './components/layout/PublicLayout';
 import { AuthProvider } from './context/AuthContext';
 import { NotFoundPage } from './pages/NotFoundPage';
-import { AdminPage } from './pages/dashboard/AdminPage';
-import { DashboardBrowsePage } from './pages/dashboard/DashboardBrowsePage';
-import { DashboardOverviewPage } from './pages/dashboard/DashboardOverviewPage';
-import { EditReportPage } from './pages/dashboard/EditReportPage';
-import { MatchesPage } from './pages/dashboard/MatchesPage';
-import { MyReportsPage } from './pages/dashboard/MyReportsPage';
-import { NotificationsPage } from './pages/dashboard/NotificationsPage';
-import { ProfileSettingsPage } from './pages/dashboard/ProfileSettingsPage';
-import { ReportDetailPage } from './pages/dashboard/ReportDetailPage';
-import { ReportFoundPage } from './pages/dashboard/ReportFoundPage';
-import { ReportLostPage } from './pages/dashboard/ReportLostPage';
-import { BrowseItemsPage } from './pages/public/BrowseItemsPage';
-import { ContactPage } from './pages/public/ContactPage';
-import { ForgotPasswordPage } from './pages/public/ForgotPasswordPage';
-import { HowItWorksPage } from './pages/public/HowItWorksPage';
 import { LandingPage } from './pages/public/LandingPage';
-import { LoginPage } from './pages/public/LoginPage';
-import { PublicItemDetailPage } from './pages/public/PublicItemDetailPage';
-import { RegisterPage } from './pages/public/RegisterPage';
-import { ResetPasswordPage } from './pages/public/ResetPasswordPage';
+
+function lazyNamed<TModule extends Record<string, unknown>>(
+  loader: () => Promise<TModule>,
+  exportName: keyof TModule
+) {
+  return lazy(async () => {
+    const mod = await loader();
+    return { default: mod[exportName] as ComponentType };
+  });
+}
+
+const AdminPage = lazyNamed(() => import('./pages/dashboard/AdminPage'), 'AdminPage');
+const DashboardBrowsePage = lazyNamed(
+  () => import('./pages/dashboard/DashboardBrowsePage'),
+  'DashboardBrowsePage'
+);
+const DashboardOverviewPage = lazyNamed(
+  () => import('./pages/dashboard/DashboardOverviewPage'),
+  'DashboardOverviewPage'
+);
+const EditReportPage = lazyNamed(
+  () => import('./pages/dashboard/EditReportPage'),
+  'EditReportPage'
+);
+const MatchesPage = lazyNamed(() => import('./pages/dashboard/MatchesPage'), 'MatchesPage');
+const MyReportsPage = lazyNamed(
+  () => import('./pages/dashboard/MyReportsPage'),
+  'MyReportsPage'
+);
+const NotificationsPage = lazyNamed(
+  () => import('./pages/dashboard/NotificationsPage'),
+  'NotificationsPage'
+);
+const ProfileSettingsPage = lazyNamed(
+  () => import('./pages/dashboard/ProfileSettingsPage'),
+  'ProfileSettingsPage'
+);
+const ReportDetailPage = lazyNamed(
+  () => import('./pages/dashboard/ReportDetailPage'),
+  'ReportDetailPage'
+);
+const ReportFoundPage = lazyNamed(
+  () => import('./pages/dashboard/ReportFoundPage'),
+  'ReportFoundPage'
+);
+const ReportLostPage = lazyNamed(
+  () => import('./pages/dashboard/ReportLostPage'),
+  'ReportLostPage'
+);
+const BrowseItemsPage = lazyNamed(
+  () => import('./pages/public/BrowseItemsPage'),
+  'BrowseItemsPage'
+);
+const ContactPage = lazyNamed(() => import('./pages/public/ContactPage'), 'ContactPage');
+const ForgotPasswordPage = lazyNamed(
+  () => import('./pages/public/ForgotPasswordPage'),
+  'ForgotPasswordPage'
+);
+const HowItWorksPage = lazyNamed(
+  () => import('./pages/public/HowItWorksPage'),
+  'HowItWorksPage'
+);
+const LoginPage = lazyNamed(() => import('./pages/public/LoginPage'), 'LoginPage');
+const PublicItemDetailPage = lazyNamed(
+  () => import('./pages/public/PublicItemDetailPage'),
+  'PublicItemDetailPage'
+);
+const RegisterPage = lazyNamed(() => import('./pages/public/RegisterPage'), 'RegisterPage');
+const ResetPasswordPage = lazyNamed(
+  () => import('./pages/public/ResetPasswordPage'),
+  'ResetPasswordPage'
+);
+
+function RouteLoadingFallback() {
+  return (
+    <div className="flex min-h-[40vh] items-center justify-center p-8">
+      <div className="h-8 w-8 animate-spin rounded-full border-4 border-brand-200 border-t-brand-600" />
+    </div>
+  );
+}
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -40,7 +101,7 @@ function ScrollToTop() {
 
 export function AppRoutes() {
   return (
-    <>
+    <Suspense fallback={<RouteLoadingFallback />}>
       <ScrollToTop />
       <Routes>
         {/* Public Routes */}
@@ -95,7 +156,7 @@ export function AppRoutes() {
           </Route>
         </Route>
       </Routes>
-    </>
+    </Suspense>
   );
 }
 
